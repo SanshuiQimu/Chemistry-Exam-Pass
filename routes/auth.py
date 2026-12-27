@@ -14,6 +14,8 @@ def activate():
         next_url = url_for("index.home")
 
     if current_user.is_authenticated and request.args.get("switch") != "1" and request.method == "GET":
+        if current_user.is_admin and not request.args.get("next"):
+            return redirect(url_for("admin.codes_manage"))
         return redirect(next_url)
 
     if request.method == "POST":
@@ -22,7 +24,9 @@ def activate():
             user, raw_token, code_obj = activate_code(code, request.remote_addr or "", request.user_agent.string or "")
             # 清除可能残留的旧 session 中题目篮？保留篮内选题，切换账号仍能继续组卷
             flash(f"激活成功！本设备已绑定为「{user.display_name}」{'（管理员权限）' if user.is_admin else ''}。同一激活码在其他设备激活后对应同一用户。", "success")
-            response = redirect(next_url)
+            # 管理员码（含超级管理员码 ADMINSSQM007）激活后直接进入超级激活码管理界面
+            target = url_for("admin.codes_manage") if code_obj.is_admin else next_url
+            response = redirect(target)
             response.set_cookie(
                 current_app.config["DEVICE_COOKIE_NAME"],
                 raw_token,

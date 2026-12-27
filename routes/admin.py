@@ -4,7 +4,7 @@ import json
 from datetime import datetime, timezone
 from difflib import SequenceMatcher
 
-from flask import Blueprint, current_app, flash, jsonify, make_response, redirect, render_template, request, url_for
+from flask import Blueprint, current_app, flash, jsonify, make_response, redirect, render_template, request, session, url_for
 from flask_login import current_user
 
 from extensions import db
@@ -391,7 +391,8 @@ def source_test_parse():
 def codes_manage():
     if request.method == "POST":
         try:
-            count = min(30, max(1, int(request.form.get("count") or 1)))
+            mode = (request.form.get("mode") or "").strip()
+            count = min(50, max(1, int(request.form.get("count") or 1)))
             is_admin = request.form.get("is_admin") == "1"
             label = (request.form.get("label") or "").strip()[:120]
             expires_at = None
@@ -401,18 +402,26 @@ def codes_manage():
 
                 expires_at = dt.strptime(exp_str, "%Y-%m-%dT%H:%M")
             custom = (request.form.get("custom_code") or "").strip()
+            if mode == "random":
+                custom = ""
+            elif mode == "custom":
+                count = 1
+                if not custom:
+                    raise ValueError("自定义设置激活码时，自定义码不能为空")
             if custom and count > 1:
                 raise ValueError("自定义指定激活码时生成数量只能为 1；批量生成请留空自定义码以自动随机生成")
             made = []
             for i in range(count):
                 raw = custom if custom else ""
-                obj, plain = create_activation_code(raw, label=label or ("管理员码" if is_admin else "普通用户码"), is_admin=is_admin, expires_at=expires_at)
+                obj, plain = create_activation_code(raw, label=label or ("超级/管理员码" if is_admin else "普通用户码"), is_admin=is_admin, expires_at=expires_at)
                 made.append(plain)
-            flash(f"已生成 {len(made)} 个{'管理员' if is_admin else '普通'}激活码。请立即复制或导出 CSV 妥善保存（明文也可在本页表格中查看）。", "success")
+            session["last_created_codes"] = made
+            flash(f"已成功创建 {len(made)} 个有效{'管理员' if is_admin else '普通'}激活码，已写入数据库并立即生效（所有云端实例与设备共享）！", "success")
         except ValueError as exc:
             flash(f"生成失败：{exc}", "danger")
-        return redirect(url_for("admin.codes_manage", created="1"))
+        return redirect(url_for("admin.codes_manage"))
 
+    last_created = session.pop("last_created_codes", [])
     codes = ActivationCode.query.order_by(ActivationCode.created_at.desc()).all()
     code_rows = []
     for c in codes:
@@ -422,7 +431,9 @@ def codes_manage():
         except Exception:
             plain = "（密钥已变更，无法解密明文）"
         code_rows.append({"obj": c, "plain": plain, "users_count": users_count, "devices_count": c.devices.filter_by(revoked_at=None).count()})
-    return render_template("admin/codes.html", code_rows=code_rows)
+    db_engine = db.engine.url.get_backend_name()
+    active_count = sum(1 for c in codes if c.is_active)
+    return render_template("admin/codes.html", code_rows=code_rows, last_created=last_created, db_engine=db_engine, active_count=active_count)
 
 
 @bp.route("/codes/<int:cid>/toggle", methods=["POST"])

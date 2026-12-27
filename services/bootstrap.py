@@ -56,6 +56,27 @@ def run_migrations(app):
                 upgrade(directory=mdir)
 
 
+def ensure_super_admin_code(app):
+    """确保指定的超级管理员激活码在数据库中存在（幂等：已存在时不重复创建、不修改启停状态）。"""
+    raw_super = (app.config.get("SUPER_ADMIN_CODE") or "").strip()
+    if not raw_super:
+        return
+    from models.user import ActivationCode
+    from services.activation_service import code_hash
+
+    try:
+        with app.app_context():
+            ch = code_hash(raw_super, app.config["SECRET_KEY"])
+            if ActivationCode.query.filter_by(code_hash=ch).first() is None:
+                create_activation_code(raw_super, label="超级管理员激活码", is_admin=True)
+                app.logger.info("超级管理员激活码已就绪：%s", raw_super)
+    except Exception as exc:
+        from extensions import db as _db
+
+        _db.session.rollback()
+        app.logger.warning("超级管理员激活码初始化跳过（并发已创建或数据库未就绪）：%s", exc)
+
+
 def seed_all(app):
     with app.app_context():
         # 1. 激活码（只在系统从未生成过初始激活码时创建一次）

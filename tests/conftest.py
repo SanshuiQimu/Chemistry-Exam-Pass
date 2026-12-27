@@ -43,6 +43,9 @@ def app(tmp_path):
     with application.app_context():
         db.create_all()
         seed_all(application)
+        from services.bootstrap import ensure_super_admin_code
+
+        ensure_super_admin_code(application)
     # 保留原始错误处理器用于错误页验证的场景可单独覆盖
     yield application
     with application.app_context():

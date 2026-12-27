@@ -50,6 +50,8 @@ class Config:
     AUTO_MIGRATE = _as_bool("AUTO_MIGRATE", True)
     AUTO_SEED = _as_bool("AUTO_SEED", True)
     INITIAL_ACTIVATION_CODE = os.getenv("INITIAL_ACTIVATION_CODE", "")
+    # 超级管理员专用激活码（用户指定 ADMINSSQM007，可用环境变量覆盖；空字符串则不启用自动确保）
+    SUPER_ADMIN_CODE = os.getenv("SUPER_ADMIN_CODE", "ADMINSSQM007")
 
     REMEMBER_COOKIE_DURATION = timedelta(days=180)
     REMEMBER_COOKIE_HTTPONLY = True

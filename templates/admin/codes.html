@@ -1,62 +1,136 @@
 {% extends "base.html" %}
-{% block title %}激活码管理{% endblock %}
+{% block title %}超级激活码管理台 - 化学智能题库{% endblock %}
 {% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h4 class="fw-bold mb-1">🛡️ 超级激活码管理台</h4>
+    <div class="text-muted small">用于添加、批量生成、停用和管理全站有效激活码；超级管理员码 <code>ADMINSSQM007</code> 激活后直达本页面。</div>
+  </div>
+  <div class="d-flex gap-2">
+    <a class="btn btn-sm btn-outline-primary" href="{{ url_for('index.home') }}">🏠 进入题库首页</a>
+    <a class="btn btn-sm btn-success" href="{{ url_for('admin.codes_export') }}">⬇ 导出全部 CSV</a>
+  </div>
+</div>
+
 {% include "admin/_nav.html" %}
-<div class="row g-4">
-  <div class="col-lg-4">
-    <div class="chem-card">
-      <div class="chem-card-header"><h6 class="mb-0 fw-bold">＋ 生成新激活码</h6></div>
+
+<!-- 云端同步与状态提示 -->
+<div class="chem-card mb-3">
+  <div class="chem-card-body py-2 px-3 small">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+      <div>
+        {% if db_engine == 'postgresql' %}
+          <span class="badge bg-success">☁️ 云端同步已开启（PostgreSQL）</span>
+          <span class="text-muted ms-1">所有新增激活码实时写入云端共享数据库；不同电脑、手机、云端服务器实例上立即生效，无需手动同步。</span>
+        {% else %}
+          <span class="badge bg-warning text-dark">⚠️ 当前为 SQLite 本地/临时数据库</span>
+          <span class="text-muted ms-1">本机可正常使用；若需多台设备与云端多实例实时共享激活码，请在 Vercel 环境变量配置 <code>DATABASE_URL</code> 指向 PostgreSQL 后重新部署。</span>
+        {% endif %}
+      </div>
+      <div class="text-nowrap">共 <strong>{{ code_rows|length }}</strong> 个码，其中有效启用 <strong class="text-success">{{ active_count }}</strong> 个</div>
+    </div>
+  </div>
+</div>
+
+{% if last_created %}
+<div class="alert alert-success border-success shadow-sm mb-4">
+  <div class="fw-bold mb-2">✅ 刚创建的 {{ last_created|length }} 个有效激活码（点击可复制，已实时入库生效）：</div>
+  <div class="d-flex flex-wrap gap-2">
+    {% for p in last_created %}
+      <button type="button" class="btn btn-sm btn-light border font-monospace fw-bold text-success" data-copy-text="{{ p }}" title="点击复制">{{ p }} 📋</button>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+<div class="row g-3 mb-4">
+  <!-- 随机生成 -->
+  <div class="col-lg-6">
+    <div class="chem-card h-100">
+      <div class="chem-card-header"><h6 class="mb-0 fw-bold">🎲 随机生成激活码（1–50 个批量生成）</h6></div>
       <div class="chem-card-body small">
         <form method="post" class="d-grid gap-2">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <label class="form-label mb-0 fw-semibold">生成数量（1–30）</label>
-          <input type="number" class="form-control form-control-sm" name="count" min="1" max="30" value="1">
-          <label class="form-label mb-0 fw-semibold">备注标签</label>
-          <input class="form-control form-control-sm" name="label" placeholder="如：高一备课组 / 学生公开码">
-          <label class="form-label mb-0 fw-semibold">自定义码（留空则自动生成 HX-XXXX-XXXX-XXXX）</label>
-          <input class="form-control form-control-sm font-monospace" name="custom_code" placeholder="数量须为 1 时才可自定义">
-          <label class="form-label mb-0 fw-semibold">到期时间（可选，不填长期有效）</label>
-          <input type="datetime-local" class="form-control form-control-sm" name="expires_at">
-          <div class="form-check form-switch mt-1">
-            <input class="form-check-input" type="checkbox" name="is_admin" value="1" id="isAdminCode">
-            <label class="form-check-label fw-semibold" for="isAdminCode">设为管理员激活码（可进后台管理）</label>
+          <input type="hidden" name="mode" value="random">
+          <div class="row g-2">
+            <div class="col-6">
+              <label class="form-label mb-0 fw-semibold">随机生成数量</label>
+              <input type="number" class="form-control form-control-sm" name="count" min="1" max="50" value="1" required>
+            </div>
+            <div class="col-6">
+              <label class="form-label mb-0 fw-semibold">权限类型</label>
+              <select class="form-select form-select-sm" name="is_admin">
+                <option value="0" selected>普通用户激活码</option>
+                <option value="1">管理员激活码（进本管理台）</option>
+              </select>
+            </div>
           </div>
-          <button type="submit" class="btn btn-chem-primary">立即生成激活码</button>
+          <label class="form-label mb-0 fw-semibold">备注标签（可选）</label>
+          <input class="form-control form-control-sm" name="label" placeholder="如：高一3班同学 / 化学竞赛组">
+          <label class="form-label mb-0 fw-semibold">到期时间（可选，不填则永久有效）</label>
+          <input type="datetime-local" class="form-control form-control-sm" name="expires_at">
+          <button type="submit" class="btn btn-chem-primary">🎲 一键随机生成有效激活码</button>
         </form>
-        <div class="alert alert-light border mt-3 mb-0 small">
-          管理员通过本表中的码激活后自动获得后台权限；普通码用户只能使用前台功能、上传文件与个人中心。
-        </div>
       </div>
     </div>
   </div>
 
-  <div class="col-lg-8">
-    <div class="chem-card">
-      <div class="chem-card-header"><h6 class="mb-0 fw-bold">全部激活码（{{ code_rows|length }}）</h6><a class="btn btn-sm btn-success" href="{{ url_for('admin.codes_export') }}">导出全部 CSV</a></div>
-      <div class="chem-card-body">
-        <div class="table-responsive">
-          <table class="table table-sm align-middle small">
-            <thead class="table-light"><tr><th>激活码（可复制）</th><th>备注 / 权限</th><th>用户与设备</th><th>状态</th><th>操作</th></tr></thead>
-            <tbody>
-              {% for row in code_rows %}
-              {% set c = row.obj %}
-              <tr>
-                <td class="font-monospace text-nowrap"><strong class="text-primary">{{ row.plain }}</strong><br><button type="button" class="btn btn-link btn-sm p-0 py-0" data-copy-text="{{ row.plain }}">复制</button></td>
-                <td>{{ c.label }}{% if c.is_admin %}<br><span class="badge bg-warning text-dark">管理员码</span>{% endif %}<div class="text-muted" style="font-size:.72rem">{{ c.code_hint }}…</div></td>
-                <td class="text-nowrap">{{ row.users_count }} 个用户<br><span class="text-muted">{{ row.devices_count }} 台活跃设备</span></td>
-                <td><span class="badge {{ 'bg-success' if c.is_active else 'bg-danger' }}">{{ '启用' if c.is_active else '停用' }}</span><div class="text-muted small">{{ c.expires_at.strftime('%Y-%m-%d') if c.expires_at else '长期' }}</div></td>
-                <td class="text-nowrap">
-                  <form method="post" action="{{ url_for('admin.code_toggle', cid=c.id) }}" class="d-inline"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="active"><button class="btn btn-xs btn-sm {{ 'btn-outline-danger' if c.is_active else 'btn-outline-success' }} py-0">{{ '停用' if c.is_active else '启用' }}</button></form>
-                  <form method="post" action="{{ url_for('admin.code_toggle', cid=c.id) }}" class="d-inline"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="admin"><button class="btn btn-xs btn-sm btn-outline-secondary py-0">{{ '取消管理' if c.is_admin else '设为管理' }}</button></form>
-                </td>
-              </tr>
-              {% endfor %}
-            </tbody>
-          </table>
-        </div>
-        <div class="small text-muted mt-2">说明：激活码明文经 Fernet 对称加密后存入数据库，哈希用于精确比对。请勿在修改 SECRET_KEY 后删除本表；若更换 SECRET_KEY，已加密明文将不可用但哈希校验也会失效，因此生产环境务必固定 SECRET_KEY。</div>
+  <!-- 自定义设置 -->
+  <div class="col-lg-6">
+    <div class="chem-card h-100">
+      <div class="chem-card-header"><h6 class="mb-0 fw-bold">✍️ 自定义设置激活码</h6></div>
+      <div class="chem-card-body small">
+        <form method="post" class="d-grid gap-2">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="mode" value="custom">
+          <label class="form-label mb-0 fw-semibold">指定激活码内容（至少 6 位字母或数字，可含横线）</label>
+          <input class="form-control font-monospace" name="custom_code" placeholder="例如：VIP2026 / STU-8888-001 / MYCODE66" required>
+          <div class="row g-2">
+            <div class="col-6">
+              <label class="form-label mb-0 fw-semibold">权限类型</label>
+              <select class="form-select form-select-sm" name="is_admin">
+                <option value="0" selected>普通用户激活码</option>
+                <option value="1">管理员激活码（进本管理台）</option>
+              </select>
+            </div>
+            <div class="col-6">
+              <label class="form-label mb-0 fw-semibold">到期时间（可选）</label>
+              <input type="datetime-local" class="form-control form-control-sm" name="expires_at">
+            </div>
+          </div>
+          <label class="form-label mb-0 fw-semibold">备注标签（可选）</label>
+          <input class="form-control form-control-sm" name="label" placeholder="如：给某位同学指定的好记码">
+          <button type="submit" class="btn btn-success">✍️ 创建这个指定激活码</button>
+        </form>
       </div>
     </div>
+  </div>
+</div>
+
+<div class="chem-card">
+  <div class="chem-card-header"><h6 class="mb-0 fw-bold">📋 全部激活码列表（{{ code_rows|length }}）</h6><span class="small text-muted">点击激活码下方「复制」即可发给别人使用</span></div>
+  <div class="chem-card-body">
+    <div class="table-responsive">
+      <table class="table table-sm align-middle small">
+        <thead class="table-light"><tr><th>激活码（可复制）</th><th>备注 / 权限</th><th>用户与设备</th><th>状态与有效期</th><th>操作</th></tr></thead>
+        <tbody>
+          {% for row in code_rows %}
+          {% set c = row.obj %}
+          <tr>
+            <td class="font-monospace text-nowrap"><strong class="text-primary">{{ row.plain }}</strong><br><button type="button" class="btn btn-link btn-sm p-0 py-0" data-copy-text="{{ row.plain }}">📋 复制</button></td>
+            <td>{{ c.label }}{% if c.is_admin %}<br><span class="badge bg-warning text-dark">管理员码</span>{% else %}<br><span class="badge bg-secondary">普通码</span>{% endif %}<div class="text-muted" style="font-size:.72rem">尾号：{{ c.code_hint }}</div></td>
+            <td class="text-nowrap">{{ row.users_count }} 个用户<br><span class="text-muted">{{ row.devices_count }} 台活跃设备</span></td>
+            <td><span class="badge {{ 'bg-success' if c.is_active else 'bg-danger' }}">{{ '启用中' if c.is_active else '已停用' }}</span><div class="text-muted small">{{ c.expires_at.strftime('%Y-%m-%d %H:%M') if c.expires_at else '长期有效' }}</div></td>
+            <td class="text-nowrap">
+              <form method="post" action="{{ url_for('admin.code_toggle', cid=c.id) }}" class="d-inline"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="active"><button class="btn btn-xs btn-sm {{ 'btn-outline-danger' if c.is_active else 'btn-outline-success' }} py-0">{{ '停用' if c.is_active else '启用' }}</button></form>
+              <form method="post" action="{{ url_for('admin.code_toggle', cid=c.id) }}" class="d-inline"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="admin"><button class="btn btn-xs btn-sm btn-outline-secondary py-0">{{ '取消管理' if c.is_admin else '设为管理' }}</button></form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="small text-muted mt-2">规则说明：普通码进入题库前台（收藏/错题/组卷与个人数据按同一码共享）；管理员码激活后直达本「超级激活码管理台」。点击「停用」后，已激活该码的所有设备下一次请求立即失效。激活码直接写入 <code>activation_codes</code> 数据库表，云端配好 PostgreSQL 后所有实例实时同步。生产环境请勿更换 <code>SECRET_KEY</code>。</div>
   </div>
 </div>
 {% endblock %}

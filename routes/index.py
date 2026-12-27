@@ -26,6 +26,7 @@ def health():
     return jsonify({
         "status": "ok" if db_ok else "degraded",
         "database": "connected" if db_ok else "error",
+        "db_type": db.engine.url.get_backend_name(),
         "database_detail": db_error,
         "storage": "s3" if s3_enabled() else "local",
         "ai_configured": bool(current_app.config.get("AI_API_KEY")),

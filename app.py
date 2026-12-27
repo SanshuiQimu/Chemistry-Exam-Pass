@@ -112,7 +112,7 @@ def create_app(test_config: dict | None = None) -> Flask:
             return
         try:
             with app.app_context():
-                from services.bootstrap import run_migrations, seed_all
+                from services.bootstrap import ensure_super_admin_code, run_migrations, seed_all
                 from services.import_service import recover_interrupted_tasks
 
                 if app.config.get("AUTO_MIGRATE", True):
@@ -120,6 +120,7 @@ def create_app(test_config: dict | None = None) -> Flask:
                     recover_interrupted_tasks()
                 if app.config.get("AUTO_SEED", True):
                     seed_all(app)
+                ensure_super_admin_code(app)
             app.config["_DB_INIT_DONE"] = True
         except Exception as exc:
             from extensions import db as _db
