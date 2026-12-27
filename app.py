@@ -119,7 +119,10 @@ def create_app(test_config: dict | None = None) -> Flask:
                     run_migrations(app)
                     recover_interrupted_tasks()
                 if app.config.get("AUTO_SEED", True):
+                    from services.builtin_papers import seed_builtin_papers
+
                     seed_all(app)
+                    seed_builtin_papers(app)
                 ensure_super_admin_code(app)
             app.config["_DB_INIT_DONE"] = True
         except Exception as exc:

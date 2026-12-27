@@ -6,5 +6,6 @@
     <a class="btn btn-sm {{ 'btn-primary' if request.path.startswith('/admin/sources') }}" href="{{ url_for('admin.sources_manage') }}">数据源管理</a>
     <a class="btn btn-sm {{ 'btn-primary' if request.path.startswith('/admin/codes') }}" href="{{ url_for('admin.codes_manage') }}">激活码管理</a>
     <a class="btn btn-sm {{ 'btn-primary' if request.path.startswith('/admin/ai') }}" href="{{ url_for('admin.ai_records') }}">AI 解析审核</a>
+    <a class="btn btn-sm btn-outline-primary" href="{{ url_for('importer.pdf_box_workbench') }}">PDF 框题导入</a>
   </div>
 </div>

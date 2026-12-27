@@ -137,6 +137,38 @@ def generate_ai_draft(question: Question, task_type: str, user_id=None) -> AIGen
     return record
 
 
+def auto_fill_analysis_for_question(question: Question, user_id=None) -> tuple[bool, str]:
+    """自动为缺解析题目调用 AI 补全解析并直接应用；绝不修改或编造参考答案。
+    仅在当前解析为空且已配置 AI_API_KEY 时执行。返回 (是否成功, 说明)。
+    """
+    if question.detailed_analysis and question.analysis_status == "complete":
+        return True, "已有解析，跳过"
+    if not ai_enabled():
+        return False, "未配置 AI_API_KEY，已保留空解析待补"
+    try:
+        rec = generate_ai_draft(question, "analysis", user_id=user_id)
+        # 复用审核应用逻辑，但去掉“待审核”字样并直接标记已审核的 AI 辅助解析
+        content = (rec.output_content or "").replace("【AI 生成解析草稿 · 待审核】", "【AI 辅助解析 · 自动补全】")
+        if not content or len(content) < 30:
+            return False, "AI 返回解析内容过短，未写入"
+        if not question.analysis:
+            question.analysis = Analysis()
+        question.analysis.content = content
+        question.analysis.is_ai_generated = True
+        question.analysis.review_status = "approved"
+        question.analysis_status = "complete"
+        rec.status = "approved"
+        rec.applied = True
+        from datetime import datetime, timezone
+
+        rec.reviewed_at = datetime.now(timezone.utc)
+        db.session.commit()
+        return True, "AI 解析已自动补全（参考答案未改动）"
+    except Exception as exc:
+        db.session.rollback()
+        return False, str(exc)[:240]
+
+
 def review_ai_record(record: AIGenerationRecord, approve: bool, apply_analysis: bool = True, overwrite_human_analysis: bool = False, reviewer_id=None):
     if record.status != "pending":
         raise ValueError("该 AI 记录已审核，请勿重复操作")

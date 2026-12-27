@@ -536,3 +536,35 @@ def knowledge_edit(kid):
         flash(f"知识点「{kp.name}」资料已更新。", "success")
         return redirect(url_for("knowledge.knowledge_detail", kid=kp.id))
     return render_template("admin/knowledge_edit.html", kp=kp)
+
+
+@bp.route("/ai/auto-fill-batch", methods=["POST"])
+def ai_auto_fill_batch():
+    """一键批量 AI 补全缺失解析（只写解析，绝不修改参考答案）。支持 JSON 或表单请求，返回 JSON 进度。"""
+    from services.ai_analysis import ai_enabled, auto_fill_analysis_for_question
+
+    if not ai_enabled():
+        return jsonify({"ok": False, "ai_enabled": False, "error": "未配置 AI_API_KEY。请在 .env 或 Vercel 环境变量中配置 AI_API_KEY、AI_BASE_URL、AI_MODEL 后重试。"}), 400
+
+    payload = request.get_json(silent=True) or request.form
+    limit = min(20, max(1, int(payload.get("limit", 10) or 10)))
+    qrows = (
+        Question.query.filter(Question.audit_status != "rejected", Question.analysis_status == "missing_analysis")
+        .order_by(Question.id.asc())
+        .limit(limit)
+        .all()
+    )
+    filled, failed, details = 0, 0, []
+    for q in qrows:
+        ok, msg = auto_fill_analysis_for_question(q, user_id=current_user.id)
+        if ok:
+            filled += 1
+        else:
+            failed += 1
+        details.append({"qid": q.question_id, "ok": ok, "msg": msg[:160]})
+
+    remaining = Question.query.filter(Question.audit_status != "rejected", Question.analysis_status == "missing_analysis").count()
+    return jsonify({
+        "ok": True, "ai_enabled": True, "filled": filled, "failed": failed,
+        "remaining": remaining, "results": details,
+    })

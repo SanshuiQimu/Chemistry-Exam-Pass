@@ -257,3 +257,88 @@ def download_json_sample():
 
     b = json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
     return send_file(io.BytesIO(b), as_attachment=True, download_name="custom_questions_example.json", mimetype="application/json")
+
+
+# ---------------- PDF 智能框题工作台 ----------------
+
+MAX_PDF_BYTES = 45 * 1024 * 1024
+
+
+def _read_pdf_upload(field_name: str, required: bool = True) -> bytes:
+    f = request.files.get(field_name)
+    if not f or not (f.filename or "").strip():
+        if required:
+            raise ValueError("请上传试卷 PDF 文件")
+        return None
+    if not (f.filename or "").lower().endswith(".pdf"):
+        raise ValueError("仅支持 PDF 格式文件")
+    data = f.read()
+    if not data or len(data) > MAX_PDF_BYTES:
+        raise ValueError("PDF 为空或超过 45MB 大小限制")
+    return data
+
+
+@bp.route("/pdf-box", methods=["GET"])
+def pdf_box_workbench():
+    return render_template(
+        "importer/pdf_box.html",
+        source_types=current_app.config["SOURCE_TYPES"],
+        difficulties=current_app.config["DIFFICULTIES"],
+        question_types=current_app.config["QUESTION_TYPES"],
+        rapid_ocr=__import__("services.pdf_box_service", fromlist=["rapid_ocr_available"]).rapid_ocr_available(),
+    )
+
+
+@bp.route("/pdf-box/analyze", methods=["POST"])
+def pdf_box_analyze():
+    from services.pdf_box_service import analyze_pdf
+
+    try:
+        data = _read_pdf_upload("exam_pdf", required=True)
+        result = analyze_pdf(data)
+        result["ok"] = True
+        return jsonify(result)
+    except ValueError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+    except Exception as exc:
+        current_app.logger.warning("PDF 自动框选失败：%s", exc)
+        return jsonify({"ok": False, "error": f"PDF 解析失败：{str(exc)[:200]}"}), 500
+
+
+@bp.route("/pdf-box/run", methods=["POST"])
+def pdf_box_run():
+    from services.pdf_box_service import run_pdf_box_import
+
+    try:
+        exam_bytes = _read_pdf_upload("exam_pdf", required=True)
+        answer_bytes = _read_pdf_upload("answer_pdf", required=False)
+        raw_boxes = request.form.get("boxes_json") or "[]"
+        boxes = json.loads(raw_boxes)
+        if not isinstance(boxes, list) or not boxes:
+            raise ValueError("没有可导入的题框，请先在页面上框选题目")
+
+        auto_approve = (request.form.get("auto_approve") == "1") and current_user.is_admin
+        options = {
+            "ocr_mode": request.form.get("ocr_mode") or "auto",
+            "source_name": (request.form.get("source_name") or "PDF框选导入").strip()[:200],
+            "source_type": request.form.get("source_type") or "各省市高考真题",
+            "year": request.form.get("year") or "",
+            "region": (request.form.get("region") or "").strip(),
+            "grade": request.form.get("grade") or "高三",
+            "difficulty": request.form.get("difficulty") or "中等",
+            "default_question_type": request.form.get("default_question_type") or "单项选择题",
+            "score": request.form.get("score") or "",
+            "exam_type": request.form.get("exam_type") or "高考",
+            "auto_approve": auto_approve,
+            "auto_ai_analysis": request.form.get("auto_ai_analysis") == "1",
+        }
+        summary = run_pdf_box_import(exam_bytes, answer_bytes, boxes, options, user_id=current_user.id)
+        return render_template("importer/pdf_box_result.html", summary=summary)
+    except ValueError as exc:
+        flash(str(exc), "danger")
+        return redirect(url_for("importer.pdf_box_workbench"))
+    except Exception as exc:
+        db.session.rollback()
+        current_app.logger.exception("PDF 框题导入失败")
+        flash(f"PDF 框题导入失败：{str(exc)[:240]}", "danger")
+        return redirect(url_for("importer.pdf_box_workbench"))

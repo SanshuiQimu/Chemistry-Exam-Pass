@@ -10,7 +10,12 @@
     <div class="small text-muted text-end">文件存储：<strong>{{ 'S3 兼容对象存储' if s3_on else '本地 uploads 目录' }}</strong>{% if serverless %}<div class="badge bg-warning text-dark">Serverless 单步推进模式</div>{% endif %}</div>
   </div>
   <div class="chem-card-body">
+    <div class="alert alert-primary d-flex flex-wrap justify-content-between align-items-center py-2 mb-3">
+      <div class="small"><strong>✂️ 新功能：PDF 智能框题工作台</strong> — 自动框题、拖拽改框、跨页勾选拼接、ABCD 完整性核对、官方答案自动匹配、仅保留必要附图（自动删除整题截图）。</div>
+      <a class="btn btn-sm btn-primary fw-bold" href="{{ url_for('importer.pdf_box_workbench') }}">进入 PDF 智能框题工作台 →</a>
+    </div>
     <ul class="nav nav-pills mb-4 flex-wrap gap-2">
+      <li class="nav-item"><a class="nav-link btn-outline-success text-success fw-bold border" href="{{ url_for('importer.pdf_box_workbench') }}">✂️ PDF 智能框题（推荐）</a></li>
       <li class="nav-item"><a class="nav-link {{ 'active' if tab == 'file' }}" href="{{ url_for('importer.import_center', tab='file') }}">📄 文件 / 文本 / JSON / Excel 导入</a></li>
       {% if current_user.is_admin %}
       <li class="nav-item"><a class="nav-link {{ 'active' if tab == 'url' }}" href="{{ url_for('importer.import_center', tab='url') }}">🌐 在线 URL 采集任务（管理员）</a></li>

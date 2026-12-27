@@ -1,5 +1,25 @@
 {% extends "base.html" %}
-{% block title %}AI 草稿审核{% endblock %}
+{% block title %}AI 草稿审核
+<script>
+document.getElementById('btnBatchAiAdmin').addEventListener('click', async function(){
+  const CSRF = document.querySelector('meta[name="csrf-token"]').content;
+  const btn = this, msg = document.getElementById('aiAdminMsg');
+  btn.disabled = true; let total = 0;
+  try {
+    while (true) {
+      msg.textContent = 'AI 正在生成解析…已补全 ' + total + ' 题';
+      const fd = new FormData(); fd.append('csrf_token', CSRF); fd.append('limit', '8');
+      const r = await fetch("{{ url_for('admin.ai_auto_fill_batch') }}", { method: 'POST', body: fd, headers: { 'X-CSRFToken': CSRF } });
+      const data = await r.json();
+      if (!r.ok || !data.ok) { msg.textContent = data.error || '补全中止，可再次点击继续'; break; }
+      total += data.filled;
+      if (data.remaining <= 0 || data.filled === 0) { msg.textContent = '完成！共补全 ' + total + ' 题，剩余 ' + data.remaining + ' 题。'; break; }
+    }
+  } catch (e) { msg.textContent = '出错：' + e.message; }
+  finally { btn.disabled = false; }
+});
+</script>
+{% endblock %}
 {% block content %}
 {% include "admin/_nav.html" %}
 <div class="chem-card">
@@ -12,6 +32,10 @@
         {% for s, label in [('pending','待审核'),('approved','已批准'),('rejected','已拒绝'),('all','全部')] %}
         <a class="btn {{ 'btn-primary' if status == s else 'btn-outline-primary' }}" href="{{ url_for('admin.ai_records', status=s) }}">{{ label }}</a>
         {% endfor %}
+      </div>
+      <div class="d-flex align-items-center gap-2">
+        <button type="button" class="btn btn-sm btn-success" id="btnBatchAiAdmin">✨ 一键 AI 补全题库缺失解析</button>
+        <span class="small" id="aiAdminMsg"></span>
       </div>
       <span class="small text-muted">AI 接口状态：<strong class="{{ 'text-success' if ai_enabled else 'text-muted' }}">{{ '已启用' if ai_enabled else '未配置（可到题目详情人工维护解析）' }}</strong></span>
     </div>

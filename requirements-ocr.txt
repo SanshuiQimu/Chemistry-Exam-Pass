@@ -1,4 +1,8 @@
-# 可选本地 OCR：仅在本地 Windows/Linux 使用，不要提交给 Vercel 安装
-# 安装本文件前请先按 PaddleOCR 官方说明安装与你机器匹配的 paddlepaddle
-PaddleOCR>=2.7.0,<4.0.0
-paddlepaddle>=2.6.0,<4.0.0
+# 可选本地 OCR 依赖（不要加入主 requirements.txt 以免 Vercel 函数包超限）
+# 推荐轻量高速引擎 RapidOCR（ONNX Runtime，CPU 多线程并发，无需 GPU）：
+# 国内镜像安装命令：pip install rapidocr-onnxruntime==1.4.4 -i https://mirrors.huaweicloud.com/repository/pypi/simple
+rapidocr-onnxruntime==1.4.4
+
+# 备选 PaddleOCR（体积较大，二选一即可）：
+# PaddleOCR>=2.7.0,<4.0.0
+# paddlepaddle>=2.6.0,<4.0.0

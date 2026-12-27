@@ -1,0 +1,444 @@
+{% extends "base.html" %}
+{% block title %}PDF 智能框题工作台{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3">
+  <div>
+    <h4 class="fw-bold mb-1">✂️ PDF 智能框题工作台</h4>
+    <p class="text-muted small mb-0">自动识别题号生成框线，支持拖动改框、缩放、增删框；跨页题目勾选「链接到上一题」即可拼接。题干与答案转为可搜索文字，<strong>整题裁切截图自动清理不落库，仅保留做题必要附图</strong>。</p>
+  </div>
+  <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('importer.import_center') }}">返回导入中心</a>
+</div>
+
+<form method="post" action="{{ url_for('importer.pdf_box_run') }}" enctype="multipart/form-data" id="runForm">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="boxes_json" id="boxesJson" value="[]">
+
+  <div class="chem-card mb-3">
+    <div class="chem-card-body">
+      <div class="row g-3 align-items-end">
+        <div class="col-md-5">
+          <label class="form-label fw-bold small">1. 试卷 PDF（必填） <span class="badge bg-info text-dark">当前状态：<span id="examState">未上传</span></span></label>
+          <input type="file" name="exam_pdf" id="examPdf" class="form-control" accept=".pdf" required>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-bold small">2. 参考答案与解析 PDF（可选，强烈推荐）</label>
+          <input type="file" name="answer_pdf" id="answerPdf" class="form-control" accept=".pdf">
+          <div class="form-text">上传后自动提取官方答案（识别不到答案的题<strong>一律留空</strong>等你手动补，绝不编造）。</div>
+        </div>
+        <div class="col-md-3 d-grid">
+          <button type="button" class="btn btn-primary btn-lg" id="btnAnalyze" disabled>✨ 开始自动框选</button>
+          <div class="small text-danger mt-1 d-none" id="analyzeErr"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="workbench" class="d-none">
+    <div class="row g-3">
+      <div class="col-xl-8">
+        <div class="chem-card">
+          <div class="chem-card-header py-2 d-flex flex-wrap gap-2 align-items-center justify-content-between bg-light">
+            <div class="d-flex flex-wrap gap-2 align-items-center">
+              <button type="button" class="btn btn-sm btn-success" id="btnDrawMode" title="开启后可在任意页空白处拖动鼠标画新框">➕ 画新框模式（关）</button>
+              <button type="button" class="btn btn-sm btn-outline-primary" id="btnAutoNum">按从上到下重排题号</button>
+              <div class="btn-group btn-group-sm">
+                <button type="button" class="btn btn-outline-secondary" id="btnZoomOut">－</button>
+                <span class="btn btn-light disabled" id="zoomLabel">100%</span>
+                <button type="button" class="btn btn-outline-secondary" id="btnZoomIn">＋</button>
+              </div>
+            </div>
+            <div class="small text-muted">拖动蓝框移动 · 右下角圆点缩放 · 点击框在右侧编辑</div>
+          </div>
+          <div class="chem-card-body bg-light p-2" id="canvasWrap" style="max-height:80vh;overflow:auto">
+            <div id="pagesContainer" style="margin:0 auto;width:100%"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-xl-4">
+        <div class="chem-card mb-3">
+          <div class="chem-card-header py-2 fw-bold">识别与来源参数</div>
+          <div class="chem-card-body row g-2 small">
+            <div class="col-12">
+              <label class="form-label mb-1">来源名称</label>
+              <input type="text" name="source_name" class="form-control form-control-sm" value="PDF框选导入真题">
+            </div>
+            <div class="col-4">
+              <label class="form-label mb-1">年份</label>
+              <input type="number" name="year" class="form-control form-control-sm" value="2023">
+            </div>
+            <div class="col-4">
+              <label class="form-label mb-1">地区</label>
+              <input type="text" name="region" class="form-control form-control-sm" value="浙江">
+            </div>
+            <div class="col-4">
+              <label class="form-label mb-1">默认分值</label>
+              <input type="text" name="score" class="form-control form-control-sm" placeholder="按题型自动">
+            </div>
+            <div class="col-6">
+              <label class="form-label mb-1">来源类型</label>
+              <select name="source_type" class="form-select form-select-sm">{% for s in source_types %}<option value="{{ s }}" {{ 'selected' if s=='各省市高考真题' }}>{{ s }}</option>{% endfor %}</select>
+            </div>
+            <div class="col-3">
+              <label class="form-label mb-1">年级</label>
+              <input type="text" name="grade" class="form-control form-control-sm" value="高三">
+            </div>
+            <div class="col-3">
+              <label class="form-label mb-1">难度</label>
+              <select name="difficulty" class="form-select form-select-sm">{% for d in difficulties %}<option value="{{ d }}">{{ d }}</option>{% endfor %}</select>
+            </div>
+            <div class="col-12">
+              <label class="form-label mb-1">非选择题默认题型（选择题自动识别为单项选择题）</label>
+              <select name="default_question_type" class="form-select form-select-sm">{% for t in question_types %}<option value="{{ t }}" {{ 'selected' if t=='非选择题' }}>{{ t }}</option>{% endfor %}</select>
+            </div>
+            <div class="col-12 mt-2">
+              <div class="fw-bold mb-1">识别引擎模式</div>
+              <div class="form-check"><input class="form-check-input" type="radio" name="ocr_mode" value="auto" checked id="ocrAuto"><label class="form-check-label" for="ocrAuto"><strong>极速混合模式（推荐）</strong>：文字层精准提取（毫秒级、中文与上下标准确）+ 无文字层局部 OCR</label></div>
+              <div class="form-check"><input class="form-check-input" type="radio" name="ocr_mode" value="full_ocr" id="ocrFull"><label class="form-check-label" for="ocrFull"><strong>整框 OCR 模式</strong>：适合纯扫描件 PDF{% if not rapid_ocr %}<span class="text-danger">（当前服务器未装 RapidOCR，将自动降级）</span>{% endif %}</label></div>
+            </div>
+            <div class="col-12 mt-2">
+              <div class="form-check"><input class="form-check-input" type="checkbox" name="auto_ai_analysis" value="1" checked id="chkAi"><label class="form-check-label" for="chkAi"><strong>没有解析自动 AI 补全</strong>（仅补解析，绝不改答案；未配 AI 密钥则解析留空）</label></div>
+              {% if current_user.is_admin %}
+              <div class="form-check"><input class="form-check-input" type="checkbox" name="auto_approve" value="1" checked id="chkApprove"><label class="form-check-label" for="chkApprove">管理员直审通过公开（不勾则进入待审核区）</label></div>
+              {% else %}
+              <div class="text-muted">普通用户导入的试题将进入待审核区，管理员审核通过后公开。</div>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <span class="fw-bold">框线列表（<span id="boxCount">0</span> 框 → 预计合并 <strong id="groupCount" class="text-primary">0</strong> 题）</span>
+          <button type="button" class="btn btn-sm btn-outline-danger" id="btnClearBoxes">清空全部框</button>
+        </div>
+        <div id="boxList" style="max-height:52vh;overflow-y:auto"></div>
+      </div>
+    </div>
+
+    <div class="chem-card mt-3 sticky-bottom shadow" style="z-index:20">
+      <div class="chem-card-body py-3 d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div class="small text-muted">
+          提交后云端/本机将重新对<strong>原始 PDF</strong>做高分辨率字符级识别与必要附图提取，并完成答案匹配和解析自动补全，通常只需数秒。
+        </div>
+        <button type="submit" class="btn btn-success btn-lg fw-bold" id="btnSubmit">🚀 一键识别并上传入库</button>
+      </div>
+    </div>
+  </div>
+</form>
+
+<script>
+(function(){
+  const CSRF = document.querySelector('meta[name="csrf-token"]').content;
+  const examInput = document.getElementById('examPdf');
+  const btnAnalyze = document.getElementById('btnAnalyze');
+  const pagesContainer = document.getElementById('pagesContainer');
+  const boxList = document.getElementById('boxList');
+  let pages = [];
+  let boxes = [];
+  let nextId = 1;
+  let selectedId = null;
+  let drawMode = false;
+  let zoom = 100;
+  const errEl = document.getElementById('analyzeErr');
+
+  examInput.addEventListener('change', () => {
+    document.getElementById('examState').textContent = examInput.files.length ? examInput.files[0].name : '未上传';
+    btnAnalyze.disabled = !examInput.files.length;
+    if (examInput.files.length && !document.querySelector('input[name="source_name"]').value.includes('浙江')) {
+      document.querySelector('input[name="source_name"]').value = examInput.files[0].name.replace(/\.pdf$/i, '');
+    }
+  });
+
+  function bboxToPct(b, pg) {
+    return `left:${(b[0]/pg.width*100).toFixed(3)}%;top:${(b[1]/pg.height*100).toFixed(3)}%;width:${((b[2]-b[0])/pg.width*100).toFixed(3)}%;height:${((b[3]-b[1])/pg.height*100).toFixed(3)}%;`;
+  }
+
+  function renderPages() {
+    pagesContainer.innerHTML = '';
+    pages.forEach(pg => {
+      const wrap = document.createElement('div');
+      wrap.className = 'mb-3 position-relative mx-auto bg-white shadow-sm';
+      wrap.style.width = '100%';
+      wrap.dataset.pageIndex = pg.page_index;
+      wrap.innerHTML = `<div class="small bg-secondary bg-opacity-10 px-2 py-1 border-bottom">第 ${pg.page_index + 1} 页（宽 ${Math.round(pg.width)} × 高 ${Math.round(pg.height)} pt）</div>
+        <div class="position-relative page-stage" style="line-height:0">
+          <img src="${pg.img_data_url}" style="width:100%;height:auto;display:block;user-select:none" draggable="false">
+          <div class="boxes-layer position-absolute top-0 start-0 w-100 h-100"></div>
+        </div>`;
+      const layer = wrap.querySelector('.boxes-layer');
+      boxes.filter(b => b.page_index === pg.page_index).forEach(b => layer.appendChild(makeBoxEl(b, pg)));
+      setupDrawOnPage(wrap.querySelector('.page-stage'), pg);
+      pagesContainer.appendChild(wrap);
+    });
+  }
+
+  function refreshPageOverlays() {
+    document.querySelectorAll('.page-stage').forEach(stage => {
+      const pg = pages[parseInt(stage.closest('[data-page-index]').dataset.pageIndex, 10)];
+      const layer = stage.querySelector('.boxes-layer');
+      layer.innerHTML = '';
+      boxes.filter(b => b.page_index === pg.page_index).forEach(b => layer.appendChild(makeBoxEl(b, pg)));
+    });
+  }
+
+  function makeBoxEl(b, pg) {
+    const el = document.createElement('div');
+    el.className = 'box-overlay position-absolute';
+    el.style.cssText = bboxToPct(b.bbox, pg) + 'cursor:move;z-index:5;line-height:normal;';
+    el.dataset.id = b.id;
+    const bg = b.linked_prev ? 'rgba(255,153,0,0.18)' : 'rgba(13,110,253,0.14)';
+    const border = b.linked_prev ? '#ff8800' : '#0d6efd';
+    el.style.background = bg;
+    el.style.border = `2px ${b.linked_prev ? 'dashed' : 'solid'} ${border}`;
+    if (b.id === selectedId) el.style.boxShadow = '0 0 0 3px rgba(25,135,84,0.55)';
+    el.innerHTML = `<div class="position-absolute top-0 start-0 badge ${b.linked_prev ? 'bg-warning text-dark' : 'bg-primary'} px-1 py-0" style="font-size:11px;border-radius:0 0 6px 0">${b.linked_prev ? '↩ 续' : ''}${b.number}</div>
+      <div class="resize-handle position-absolute bottom-0 end-0 bg-primary rounded-circle" style="width:12px;height:12px;cursor:nwse-resize;margin:2px"></div>`;
+    el.addEventListener('pointerdown', ev => {
+      ev.stopPropagation();
+      ev.preventDefault();
+      selectedId = b.id;
+      highlightSelected();
+      const isResize = ev.target.classList.contains('resize-handle');
+      const rect = stageRect(b.page_index);
+      const sx = ev.clientX, sy = ev.clientY;
+      const ob = [...b.bbox];
+      el.setPointerCapture(ev.pointerId);
+      const move = e2 => {
+        const dx = (e2.clientX - sx) * (pg.width / rect.width);
+        const dy = (e2.clientY - sy) * (pg.height / rect.height);
+        if (isResize) {
+          b.bbox[2] = Math.max(ob[0] + 30, Math.min(pg.width, ob[2] + dx));
+          b.bbox[3] = Math.max(ob[1] + 20, Math.min(pg.height, ob[3] + dy));
+        } else {
+          const w = ob[2] - ob[0], h = ob[3] - ob[1];
+          let nx = ob[0] + dx, ny = ob[1] + dy;
+          nx = Math.max(0, Math.min(pg.width - w, nx));
+          ny = Math.max(0, Math.min(pg.height - h, ny));
+          b.bbox = [nx, ny, nx + w, ny + h];
+        }
+        el.style.cssText = bboxToPct(b.bbox, pg) + 'cursor:move;z-index:5;line-height:normal;background:' + bg + ';border:2px ' + (b.linked_prev ? 'dashed' : 'solid') + ' ' + border + ';';
+        if (b.id === selectedId) el.style.boxShadow = '0 0 0 3px rgba(25,135,84,0.55)';
+      };
+      const up = () => {
+        el.removeEventListener('pointermove', move);
+        el.removeEventListener('pointerup', up);
+        renderList(false);
+      };
+      el.addEventListener('pointermove', move);
+      el.addEventListener('pointerup', up);
+    });
+    return el;
+  }
+
+  function stageRect(pageIndex) {
+    const stage = pagesContainer.querySelector(`[data-page-index="${pageIndex}"] .page-stage`);
+    return stage.getBoundingClientRect();
+  }
+
+  function setupDrawOnPage(stage, pg) {
+    stage.addEventListener('pointerdown', ev => {
+      if (!drawMode) return;
+      if (ev.target.closest('.box-overlay')) return;
+      ev.preventDefault();
+      const r = stage.getBoundingClientRect();
+      const x0 = Math.max(0, (ev.clientX - r.left) * pg.width / r.width);
+      const y0 = Math.max(0, (ev.clientY - r.top) * pg.height / r.height);
+      const nb = { id: nextId++, number: nextNumber(), page_index: pg.page_index, bbox: [x0, y0, x0 + 40, y0 + 30], linked_prev: false, qtype: 'auto', manual_answer: '' };
+      boxes.push(nb);
+      selectedId = nb.id;
+      const ghost = document.createElement('div');
+      ghost.style.cssText = 'position:absolute;border:2px dashed #198754;background:rgba(25,135,84,0.15);z-index:20;pointer-events:none';
+      stage.appendChild(ghost);
+      const move = e2 => {
+        const x1 = Math.max(0, Math.min(pg.width, (e2.clientX - r.left) * pg.width / r.width));
+        const y1 = Math.max(0, Math.min(pg.height, (e2.clientY - r.top) * pg.height / r.height));
+        nb.bbox = [Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1)];
+        ghost.style.cssText = bboxToPct(nb.bbox, pg) + 'border:2px dashed #198754;background:rgba(25,135,84,0.15);z-index:20;position:absolute;pointer-events:none';
+      };
+      const up = () => {
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', up);
+        ghost.remove();
+        if (nb.bbox[2] - nb.bbox[0] < 20 || nb.bbox[3] - nb.bbox[1] < 12) {
+          boxes = boxes.filter(x => x.id !== nb.id);
+        }
+        refreshPageOverlays();
+        renderList(true);
+      };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', up);
+    });
+  }
+
+  function nextNumber() {
+    const maxN = boxes.reduce((m, b) => Math.max(m, parseInt(b.number || 0, 10) || 0), 0);
+    return maxN + 1;
+  }
+
+  function sortedBoxes() {
+    return boxes.slice().sort((a, b) => a.page_index - b.page_index || a.bbox[1] - b.bbox[1] || a.bbox[0] - b.bbox[0]);
+  }
+
+  function renderList(rebuild) {
+    if (rebuild === false && document.activeElement && boxList.contains(document.activeElement)) {
+      // 输入框聚焦时不重建列表，只更新计数
+    } else {
+      const listHtml = '';
+      boxList.innerHTML = '';
+      sortedBoxes().forEach((b, idx) => {
+        const card = document.createElement('div');
+        card.className = 'border rounded-3 p-2 mb-2 bg-white' + (b.id === selectedId ? ' border-success border-2' : '');
+        card.dataset.bid = b.id;
+        const forceFirst = idx === 0;
+        card.innerHTML = `
+          <div class="d-flex justify-content-between align-items-center mb-1 small">
+            <span class="fw-bold">框 ${b.id} <span class="text-muted fw-normal">第 ${b.page_index + 1} 页</span> ${b.linked_prev ? '<span class="badge bg-warning text-dark">跨页拼接</span>' : ''}</span>
+            <button type="button" class="btn btn-sm btn-link text-danger p-0 del-box">删除</button>
+          </div>
+          <div class="row g-2 small align-items-center">
+            <div class="col-4">题号 <input type="number" min="1" class="form-control form-control-sm b-num" value="${b.number}"></div>
+            <div class="col-8">题型
+              <select class="form-select form-select-sm b-qtype">
+                <option value="auto" ${b.qtype === 'auto' ? 'selected' : ''}>自动判断</option>
+                <option value="choice" ${b.qtype === 'choice' ? 'selected' : ''}>选择题（检查 ABCD）</option>
+                <option value="nonchoice" ${b.qtype === 'nonchoice' ? 'selected' : ''}>非选择题</option>
+              </select>
+            </div>
+            <div class="col-12">
+              <div class="form-check">
+                <input class="form-check-input b-link" type="checkbox" id="lk_${b.id}" ${b.linked_prev || forceFirst ? 'checked' : ''} ${forceFirst ? 'disabled' : ''}>
+                <label class="form-check-label" for="lk_${b.id}">链接到上一题（跨页内容拼接进上一题）</label>
+              </div>
+            </div>
+            <div class="col-12">手动指定答案（可选，填了优先于答案 PDF）：<input type="text" class="form-control form-control-sm b-ans" placeholder="如 A 或 BCD，留空则自动从答案 PDF 匹配" value="${(b.manual_answer || '').replace(/"/g, '&quot;')}"></div>
+          </div>`;
+        card.addEventListener('click', () => { selectedId = b.id; highlightSelected(); });
+        card.querySelector('.del-box').addEventListener('click', ev => {
+          ev.stopPropagation();
+          boxes = boxes.filter(x => x.id !== b.id);
+          refreshPageOverlays();
+          renderList(true);
+        });
+        card.querySelector('.b-num').addEventListener('input', ev => {
+          b.number = Math.max(1, parseInt(ev.target.value || '1', 10) || 1);
+          refreshPageOverlays();
+          updateGroupCount();
+        });
+        card.querySelector('.b-qtype').addEventListener('change', ev => { b.qtype = ev.target.value; });
+        const lk = card.querySelector('.b-link');
+        lk.addEventListener('change', ev => {
+          b.linked_prev = ev.target.checked;
+          refreshPageOverlays();
+          renderList(true);
+        });
+        card.querySelector('.b-ans').addEventListener('input', ev => { b.manual_answer = ev.target.value; });
+        boxList.appendChild(card);
+      });
+    }
+    updateGroupCount();
+  }
+
+  function updateGroupCount() {
+    document.getElementById('boxCount').textContent = boxes.length;
+    const sb = sortedBoxes();
+    let groups = 0;
+    sb.forEach((b, i) => { if (!(i > 0 && b.linked_prev)) groups++; });
+    document.getElementById('groupCount').textContent = groups;
+  }
+
+  function highlightSelected() {
+    document.querySelectorAll('.box-overlay').forEach(el => {
+      el.style.boxShadow = parseInt(el.dataset.id, 10) === selectedId ? '0 0 0 3px rgba(25,135,84,0.55)' : '';
+    });
+    document.querySelectorAll('#boxList > div').forEach(el => {
+      const on = parseInt(el.dataset.bid, 10) === selectedId;
+      el.classList.toggle('border-success', on);
+      el.classList.toggle('border-2', on);
+    });
+  }
+
+  btnAnalyze.addEventListener('click', async () => {
+    if (!examInput.files.length) return;
+    errEl.classList.add('d-none');
+    btnAnalyze.disabled = true;
+    btnAnalyze.textContent = '正在自动识别题号与版面…';
+    const fd = new FormData();
+    fd.append('exam_pdf', examInput.files[0]);
+    fd.append('csrf_token', CSRF);
+    try {
+      const resp = await fetch("{{ url_for('importer.pdf_box_analyze') }}", { method: 'POST', body: fd, headers: { 'X-CSRFToken': CSRF } });
+      const data = await resp.json();
+      if (!resp.ok || !data.ok) throw new Error(data.error || '自动框选失败');
+      pages = data.pages || [];
+      boxes = (data.boxes || []).map(b => ({ ...b, id: nextId++, linked_prev: !!b.linked_prev, qtype: 'auto', manual_answer: '' }));
+      selectedId = null;
+      document.getElementById('workbench').classList.remove('d-none');
+      renderPages();
+      renderList(true);
+      document.getElementById('workbench').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch (e) {
+      errEl.textContent = e.message || String(e);
+      errEl.classList.remove('d-none');
+    } finally {
+      btnAnalyze.disabled = false;
+      btnAnalyze.textContent = '✨ 重新自动框选';
+    }
+  });
+
+  document.getElementById('btnDrawMode').addEventListener('click', ev => {
+    drawMode = !drawMode;
+    ev.target.textContent = `➕ 画新框模式（${drawMode ? '开' : '关'}）`;
+    ev.target.classList.toggle('btn-success', !drawMode);
+    ev.target.classList.toggle('btn-outline-success', drawMode);
+  });
+
+  document.getElementById('btnAutoNum').addEventListener('click', () => {
+    const sb = sortedBoxes();
+    let cur = 0;
+    sb.forEach((b, i) => {
+      if (i > 0 && b.linked_prev) { b.number = cur; }
+      else { cur++; b.number = cur; }
+    });
+    renderPages();
+    renderList(true);
+  });
+
+  document.getElementById('btnClearBoxes').addEventListener('click', () => {
+    if (!boxes.length || confirm('确定清空全部题框吗？可重新点「自动框选」恢复。')) {
+      boxes = [];
+      refreshPageOverlays();
+      renderList(true);
+    }
+  });
+
+  function applyZoom(z) {
+    zoom = Math.max(60, Math.min(180, z));
+    document.getElementById('pagesContainer').style.width = zoom + '%';
+    document.getElementById('zoomLabel').textContent = zoom + '%';
+  }
+  document.getElementById('btnZoomIn').addEventListener('click', () => applyZoom(zoom + 15));
+  document.getElementById('btnZoomOut').addEventListener('click', () => applyZoom(zoom - 15));
+
+  document.getElementById('runForm').addEventListener('submit', ev => {
+    if (!examInput.files.length) {
+      ev.preventDefault();
+      alert('请先上传试卷 PDF 并点击「开始自动框选」');
+      return;
+    }
+    const sb = sortedBoxes().map((b, i) => ({
+      id: b.id, number: b.number, page_index: b.page_index, bbox: b.bbox.map(v => Math.round(v * 100) / 100),
+      linked_prev: i > 0 && !!b.linked_prev, qtype: b.qtype || 'auto', manual_answer: (b.manual_answer || '').trim(),
+    }));
+    if (!sb.length) {
+      ev.preventDefault();
+      alert('当前没有任何题框，请先点击「开始自动框选」或在页面上画框');
+      return;
+    }
+    document.getElementById('boxesJson').value = JSON.stringify(sb);
+    const btn = document.getElementById('btnSubmit');
+    btn.disabled = true;
+    btn.textContent = '正在高分辨率 OCR 识别并上传入库，请稍候…';
+  });
+})();
+</script>
+{% endblock %}

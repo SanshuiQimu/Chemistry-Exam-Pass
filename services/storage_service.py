@@ -111,6 +111,11 @@ def resolve_image_bytes(src: str) -> bytes | None:
             return read_bytes_by_key(src[len("/media/"):])
         if src.startswith("/uploads/"):
             return read_bytes_by_key(src[len("/uploads/"):])
+        if src.startswith("/static/"):
+            static_root = Path(current_app.root_path) / "static"
+            full_static = (static_root / src[len("/static/"):]).resolve()
+            if str(full_static).startswith(str(static_root.resolve())) and full_static.is_file():
+                return full_static.read_bytes()
         parsed = urlparse(src)
         if parsed.scheme in ("http", "https"):
             return fetch_remote_bytes(src, timeout=15, max_bytes=10 * 1024 * 1024)

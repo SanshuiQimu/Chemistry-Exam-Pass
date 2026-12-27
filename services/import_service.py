@@ -2,6 +2,7 @@ import json
 import logging
 import re
 import secrets
+import os
 import threading
 import time
 import urllib.robotparser
@@ -36,13 +37,27 @@ def _now():
     return datetime.now(timezone.utc)
 
 
+_thread_local = threading.local()
+
+
 def _http_session():
+    """线程内复用持久 requests.Session 连接池（keep-alive 复用 TCP/TLS，加速批量页面抓取）。"""
+    s = getattr(_thread_local, "http_session", None)
+    if s is not None:
+        return s
+    from requests.adapters import HTTPAdapter
+
     s = requests.Session()
     s.headers.update({
         "User-Agent": "ChemistryQuestionPlatform/1.0 (educational question management; respects robots.txt)",
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
         "Accept-Language": "zh-CN,zh;q=0.9",
+        "Connection": "keep-alive",
     })
+    adapter = HTTPAdapter(pool_connections=16, pool_maxsize=32, max_retries=1)
+    s.mount("https://", adapter)
+    s.mount("http://", adapter)
+    _thread_local.http_session = s
     return s
 
 
@@ -206,13 +221,24 @@ def process_pending_items(task_id: int, batch_size: int = 5, browser_fetcher=Non
 
     items = task.items.filter(ImportTaskItem.status.in_(["pending"])).order_by(ImportTaskItem.sequence.asc()).limit(batch_size).all()
     done_count = 0
-    for item in items:
-        db.session.refresh(task)
+    is_url_task = task.task_type == "url"
+    if not is_url_task and items:
+        # 非 URL 批量文件任务：整批一次标记 running 提交，减少数据库往返次数
+        for it in items:
+            it.status = "running"
+        task.current_item = (items[0].label or "")[:300]
+        db.session.commit()
+
+    for pos, item in enumerate(items):
+        if is_url_task or pos % 5 == 0:
+            db.session.refresh(task)
         if task.status != "running":
             break
-        item.status = "running"
+        if item.status != "running":
+            item.status = "running"
         task.current_item = (item.label or "")[:300]
-        db.session.commit()
+        if is_url_task:
+            db.session.commit()
 
         try:
             payload = dict(item.payload or {})
@@ -287,6 +313,12 @@ def process_pending_items(task_id: int, batch_size: int = 5, browser_fetcher=Non
             task = db.session.get(ImportTask, task_id)
             _refresh_task_counters(task)
             db.session.commit()
+    # 若中途因暂停退出循环，将本批尚未实际处理的 running 项退回 pending，避免卡在执行中状态
+    stale_running = task.items.filter(ImportTaskItem.status == "running").all()
+    for st in stale_running:
+        st.status = "pending"
+    if stale_running:
+        db.session.commit()
     return {"processed": done_count, "status": task.status}
 
 
@@ -322,6 +354,8 @@ def _loop_inner(task_id: int, interval: float, browser, app):
     last_url_finished = 0.0
     while True:
         task = db.session.get(ImportTask, task_id)
+        if task is None:
+            break
         db.session.refresh(task)
         if task.status != "running":
             break
@@ -345,7 +379,9 @@ def _loop_inner(task_id: int, interval: float, browser, app):
                     time.sleep(min(0.5, wait_s - slept))
                     slept += 0.5
             last_url_finished = time.time()
-        result = process_pending_items(task_id, batch_size=1, browser_fetcher=browser, app=app)
+        # URL 采集必须逐页受 interval 限速；文件/文本类任务批量并发消化（单批最多 20 项），大幅缩短入库时间
+        batch_sz = 1 if task.task_type == "url" else max(1, min(20, int(os.environ.get("IMPORT_FILE_BATCH_SIZE", "15"))))
+        result = process_pending_items(task_id, batch_size=batch_sz, browser_fetcher=browser, app=app)
         if task.status == "paused" and "429" in (task.error_log or "")[-400:]:
             break
 

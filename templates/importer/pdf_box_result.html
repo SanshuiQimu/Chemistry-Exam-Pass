@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block title %}PDF 框题识别结果报告{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3">
+  <div>
+    <h4 class="fw-bold mb-1">✅ PDF 框题识别与导入报告</h4>
+    <div class="small text-muted">任务编号 {{ summary.task_no }} · 来源：{{ summary.source_name }} · {{ '管理员直审已公开' if summary.auto_approve else '已进入待审核区（审核通过后公开）' }}</div>
+  </div>
+  <div class="d-flex gap-2 flex-wrap">
+    <a class="btn btn-outline-primary btn-sm" href="{{ url_for('importer.pdf_box_workbench') }}">继续导入下一份 PDF</a>
+    <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('questions.question_list', source_name=summary.source_name) }}">在题库中查看本批试题</a>
+    {% if current_user.is_admin %}<a class="btn btn-outline-warning btn-sm" href="{{ url_for('admin.audit_queue') }}">前往审核队列</a>{% endif %}
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-3"><div class="chem-card text-center p-3"><div class="h3 fw-bold text-primary mb-1">{{ summary.questions_count }}</div><div class="small text-muted">成功入库题目（选择题 {{ summary.choice_count }} / 非选择 {{ summary.nonchoice_count }}）</div></div></div>
+  <div class="col-6 col-md-3"><div class="chem-card text-center p-3"><div class="h3 fw-bold {{ 'text-success' if summary.incomplete_abcd_count == 0 else 'text-danger' }} mb-1">{{ summary.abcd_ok_count }} / {{ summary.choice_count }}</div><div class="small text-muted">选择题 ABCD 选项齐全{% if summary.incomplete_abcd_count %}（{{ summary.incomplete_abcd_count }} 题缺失已标红）{% else %}（全部齐全）{% endif %}</div></div></div>
+  <div class="col-6 col-md-3"><div class="chem-card text-center p-3"><div class="h3 fw-bold {{ 'text-success' if summary.missing_answer_count == 0 else 'text-warning' }} mb-1">{{ summary.missing_answer_count }}</div><div class="small text-muted">缺答案题数（已按要求留空，绝不编造）</div></div></div>
+  <div class="col-6 col-md-3"><div class="chem-card text-center p-3"><div class="h3 fw-bold text-success mb-1">{{ summary.figures_total }} 张 / 0 张</div><div class="small text-muted">必要做题附图 / 整题裁切截图（自动删除未落库）</div></div></div>
+</div>
+
+<div class="chem-card mb-4">
+  <div class="chem-card-header py-2 d-flex flex-wrap justify-content-between align-items-center">
+    <span class="fw-bold">🤖 解析自动补全状态</span>
+    <span class="small text-muted">总耗时 {{ summary.total_elapsed_seconds }}s（OCR 阶段 {{ summary.ocr_elapsed_seconds }}s） · 跨页拼接 {{ summary.linked_groups_count }} 组 · 本地 OCR 耗时统计见明细</span>
+  </div>
+  <div class="chem-card-body">
+    {% if summary.ai_configured %}
+      <p class="mb-2">AI 已配置：本次自动补全 <strong class="text-success">{{ summary.ai_filled_count }}</strong> 题解析；当前仍缺解析 <strong class="text-danger">{{ summary.missing_analysis_count }}</strong> 题。AI 只会生成解析，<strong>绝不改动参考答案</strong>。</p>
+    {% else %}
+      <div class="alert alert-warning py-2 small mb-2">未配置 <code>AI_API_KEY</code>：解析已全部<strong>留空</strong>（没有编造解析，参考答案仍来自答案 PDF 或留空）。在本地 <code>.env</code> 或 Vercel 环境变量配置 <code>AI_API_KEY</code>、<code>AI_BASE_URL</code>、<code>AI_MODEL</code> 后，可点击下方按钮一键补全。</div>
+    {% endif %}
+    {% if current_user.is_admin %}
+    <button type="button" class="btn btn-sm btn-primary" id="btnBatchAi">✨ 一键 AI 补全全部缺失解析</button>
+    <span class="small ms-2" id="aiBatchMsg">当前 AI 接口：{{ '已启用' if summary.ai_configured else '未配置密钥' }}</span>
+    {% else %}
+    <div class="small text-muted">管理员可在后台「AI 解析审核」一键批量补全缺失解析。</div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="chem-card">
+  <div class="chem-card-header py-2 fw-bold">逐题识别明细（A/B/C/D 完整性核对）</div>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle small mb-0">
+      <thead class="table-light"><tr>
+        <th>题号</th><th>页码（跨页）</th><th>题型</th><th>ABCD 检查</th><th>参考答案</th><th>必要附图</th><th>解析状态</th><th>操作</th>
+      </tr></thead>
+      <tbody>
+        {% for r in summary.rows %}
+        <tr>
+          <td class="fw-bold">{{ r.number }}</td>
+          <td>{{ r.pages|join('、') }}{% if r.linked_boxes > 1 %} <span class="badge bg-warning text-dark">跨{{ r.linked_boxes }}段拼接</span>{% endif %}</td>
+          <td>{{ r.qtype }}</td>
+          <td>
+            {% if r.is_choice %}
+              {% if r.abcd_ok %}<span class="badge bg-success">ABCD 齐全</span>{% else %}<span class="badge bg-danger">缺 {{ r.missing_options|join('、') }}</span>{% endif %}
+            {% else %}<span class="badge bg-secondary">非选择题</span>{% endif %}
+          </td>
+          <td>
+            {% if r.has_answer %}<span class="text-success">{{ r.answer_preview }}</span>{% else %}<span class="badge bg-warning text-dark">缺答案·已留空</span>{% endif %}
+          </td>
+          <td>{{ r.figures_count }} 张</td>
+          <td class="text-muted">{{ r.ai_analysis_status }}</td>
+          <td class="text-nowrap">
+            <a class="btn btn-sm btn-outline-primary py-0" href="{{ url_for('questions.question_detail', qcode=r.question_id) }}" target="_blank">查看</a>
+            {% if current_user.is_admin %}
+            <a class="btn btn-sm btn-outline-danger py-0" href="{{ url_for('admin.question_edit', qid=r.qid) }}" target="_blank">编辑{% if not r.has_answer or not r.abcd_ok is sameas True %}补全{% endif %}</a>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% if current_user.is_admin %}
+<script>
+document.getElementById('btnBatchAi').addEventListener('click', async () => {
+  const CSRF = document.querySelector('meta[name="csrf-token"]').content;
+  const btn = document.getElementById('btnBatchAi');
+  const msg = document.getElementById('aiBatchMsg');
+  btn.disabled = true;
+  let totalFilled = 0;
+  try {
+    while (true) {
+      msg.textContent = `正在调用 AI 生成解析…（已成功补全 ${totalFilled} 题）`;
+      const fd = new FormData();
+      fd.append('csrf_token', CSRF);
+      fd.append('limit', '8');
+      const r = await fetch("{{ url_for('admin.ai_auto_fill_batch') }}", { method: 'POST', body: fd, headers: { 'X-CSRFToken': CSRF } });
+      const data = await r.json();
+      if (!r.ok || !data.ok) { msg.textContent = data.error || '批量补全中断（可能已达单次时限），可再次点击继续'; break; }
+      totalFilled += data.filled;
+      if (data.remaining <= 0 || data.filled === 0) {
+        msg.textContent = `补全结束：本次共补全 ${totalFilled} 题，剩余未补齐 ${data.remaining} 题（失败项可稍后重试或人工编写）。`;
+        if (totalFilled > 0) setTimeout(() => location.reload(), 1500);
+        break;
+      }
+    }
+  } catch (e) { msg.textContent = '请求异常：' + e.message; }
+  finally { btn.disabled = false; }
+});
+</script>
+{% endif %}
+{% endblock %}
