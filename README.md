@@ -82,8 +82,7 @@ chemistry_platform/
 ├── Procfile                # Render 进程定义（gunicorn）
 ├── render.yaml             # Render Blueprint 一键编排（Web + PostgreSQL）
 ├── vercel.json             # Vercel 路由与函数配置
-├── api/
-│   └── index.py            # Vercel Python Serverless 入口（导出 Flask app）
+├── public/static/          # Vercel CDN 静态资源镜像（与 static/ 同步，云端 CDN 直接加速 CSS/JS）
 ├── .env.example            # 环境变量模板（不含真实密钥）
 ├── .gitignore              # 忽略 .env、instance/、.venv/、数据库与运行产物
 ├── models/                 # SQLAlchemy 数据模型（用户/激活码/题目/试卷/知识点/来源系统）
@@ -257,7 +256,7 @@ git push
 
 ## 六、Vercel 部署完整教程
 
-> **关于 Gunicorn 的说明**：用户原需求中提及 Gunicorn。在 Vercel 平台上，Python 应用是由 Vercel 官方运行时**直接托管 WSGI `app` 对象**（入口为 `api/index.py` 中的 `from app import app`），由 Vercel 负责进程调度与并发扩容，因此 **Vercel 部署不需要、也不走 Gunicorn 命令**；Gunicorn 已在 `requirements.txt`（非 Windows 平台自动安装）和 `Procfile` / `render.yaml` 中为 **Render** 等常驻容器平台配置好。
+> **关于 Gunicorn 的说明**：用户原需求中提及 Gunicorn。在 Vercel 平台上，Python 应用是由 Vercel 官方 Flask 运行时直接检测根目录 `app.py` 中的顶层 `app` 对象并托管为单个 Serverless WSGI 函数（自动将原始 URL 路径映射给 Flask 全部路由，**不要手动添加 `/(.*) → /api` 重写**，否则会破坏 `PATH_INFO` 导致重定向死循环）。因此 **Vercel 部署不需要、也不走 Gunicorn 命令**；Gunicorn 已在 `requirements.txt`（非 Windows 平台自动安装）和 `Procfile` / `render.yaml` 中为 **Render** 等常驻容器平台配置好。
 
 ### 1. 准备云端 PostgreSQL 数据库（必需）
 
@@ -279,7 +278,7 @@ Vercel 是 Serverless 架构，**不能把 SQLite 或本地 `uploads/` 目录当
 3. **Root Directory（根目录）**：
    - 如果你把仓库根目录直接作为 Flask 项目根目录（推荐：上传时进入 `chemistry_platform` 文件夹里 `git init` 再 push，使 `app.py`、`requirements.txt` 位于仓库根目录），**保持默认 `./` 即可**。
    - 如果你上传的是包含外层 `chemistry_platform/` 文件夹的父目录，点 Root Directory 旁的 **Edit**，选择 `chemistry_platform` 子文件夹（保证 `requirements.txt` 在该根目录下被识别，Vercel 会自动执行 `pip install -r requirements.txt`）。
-4. **Framework Preset**：选 **Other**（`api/index.py` + `vercel.json` 已配置好 rewrite 到 `/api` 的 Python WSGI 函数）。
+4. **Framework Preset**：选 **Other**（或 **Flask**，Vercel 检测到 `requirements.txt` 含 flask 且根目录 `app.py` 导出顶层 `app` 后会自动走原生 Flask 托管；`vercel.json` 仅设置 `app.py` 的 `maxDuration: 60`，无任何手动 `rewrites`；静态文件已镜像到 `public/static/` 由 Vercel CDN 直接分发 `/static/...`）。
 5. **Build / Output Settings**：保持默认（无需前端构建命令，因为没有 Node.js 构建步骤）。
 
 ### 3. 配置环境变量（在 Environment Variables 面板添加）
@@ -327,7 +326,8 @@ Vercel 是 Serverless 架构，**不能把 SQLite 或本地 `uploads/` 目录当
 ### 6. Vercel Serverless 特性须知（诚实说明）
 
 - **导入任务推进**：在本地（非 Serverless），导入任务用守护线程连续跑完；在 Vercel 上（自动检测环境变量 `VERCEL` 进入 Serverless 模式），为避免请求结束后后台线程被冻结，创建/点击「开始」时会先同步处理一小批（默认 3 条），任务详情页前端 JS 检测到 `need_step` 或 `data-autorun="1"` 会自动循环调用 `/importer/tasks/<id>/action` 的 `step` 接口逐条推进，直到全部完成。期间保持任务详情页打开即可。
-- **函数超时**：`vercel.json` 已将 `api/index.py` 的 `maxDuration` 设为 60 秒（Pro 套餐支持；Hobby 套餐若平台限制为 10～60 秒，单步 `step` 每次只处理 1 条，仍能在限制内稳定完成）。
+- **函数超时**：`vercel.json` 已将 `app.py` 的 `maxDuration` 设为 60 秒（Pro 套餐支持；Hobby 套餐若平台限制为 10～60 秒，单步 `step` 每次只处理 1 条，仍能在限制内稳定完成）。
+- **静态文件修改同步**：在本地修改了 `static/css/style.css`、`static/js/app.js` 或图标后，请同步复制一份到 `public/static/` 对应路径再提交推送，以保证 Vercel CDN 上是最新静态资源。
 - **PaddleOCR**：PaddleOCR 依赖较大，不建议装在 Vercel Serverless 函数包中（容易超出 250MB 无压缩包体限制）。图片识别在 Vercel 上推荐配置 `AI_API_KEY` 使用多模态接口，或在本地电脑识别后以文本/JSON 导入。
 
 ---
