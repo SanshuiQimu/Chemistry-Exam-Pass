@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% import "macros.html" as m with context %}
+{% block title %}智能组卷{% endblock %}
+{% block content %}
+<div class="chem-card">
+  <div class="chem-card-header" style="background:linear-gradient(90deg,#eff6ff,#fff7ed)">
+    <div>
+      <h4 class="mb-1 fw-bold">⚡ 智能组卷</h4>
+      <p class="small text-muted mb-0">按题型数量、难度比例、知识点与来源自动抽题：不重复、尽量避免知识点过度集中，缺题时如实给出缺题报告与替补调整说明。</p>
+    </div>
+    <div class="d-flex gap-2">
+      <button id="btn-fill-preset" type="button" class="btn btn-chem-orange">填入提示词示例配比</button>
+      <a class="btn btn-outline-primary" href="{{ url_for('papers.paper_builder') }}">切换手动组卷</a>
+    </div>
+  </div>
+  <div class="chem-card-body">
+    <form method="post" action="{{ url_for('papers.smart_paper') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="row g-4">
+        <div class="col-lg-5">
+          <h5 class="fw-bold mb-3 text-primary">1. 试卷基本信息</h5>
+          <div class="mb-3"><label class="form-label fw-semibold">试卷名称</label><input class="form-control" name="title" value="{{ preset.title }}" required></div>
+          <div class="mb-3"><label class="form-label fw-semibold">学校名称（印在试卷抬头，可留空）</label><input class="form-control" name="school_name" placeholder="如：××中学"></div>
+          <div class="mb-3"><label class="form-label fw-semibold">考试名称（留空使用试卷名称）</label><input class="form-control" name="exam_name" placeholder="如：高三年级化学阶段性测试"></div>
+          <div class="row g-2 mb-3">
+            <div class="col-6"><label class="form-label fw-semibold">年级</label><select class="form-select" name="grade">{% for g in ['高一','高二','高三'] %}<option value="{{ g }}" {{ 'selected' if preset.grade == g }}>{{ g }}</option>{% endfor %}<option value="全部">不限年级</option></select></div>
+            <div class="col-6"><label class="form-label fw-semibold">考试类型</label><select class="form-select" name="exam_type">{% for t in ['模拟考试','月考','期中考试','期末考试','专题训练'] %}<option value="{{ t }}">{{ t }}</option>{% endfor %}</select></div>
+          </div>
+          <div class="row g-2 mb-3">
+            <div class="col-6"><label class="form-label fw-semibold">目标总分（分）</label><input type="number" step="0.5" min="10" max="300" class="form-control" name="total_score" value="{{ preset.total_score }}"></div>
+            <div class="col-6"><label class="form-label fw-semibold">考试时长（分钟）</label><input type="number" min="10" max="300" class="form-control" name="duration_minutes" value="{{ preset.duration_minutes }}"></div>
+          </div>
+          <input type="hidden" name="total_questions" value="{{ preset.total_questions }}">
+
+          <h5 class="fw-bold mt-4 mb-2 text-primary">3. 难度比例（%）</h5>
+          <div class="row g-2">
+            {% for d in difficulties %}
+            <div class="col-6"><label class="form-label small fw-semibold">{{ d }}</label><input type="number" step="5" min="0" max="100" class="form-control diff-ratio-input" data-diff="{{ d }}" name="diff_{{ d }}" value="{{ 30 if d=='基础' else (50 if d=='中等' else (20 if d=='较难' else 0)) }}"></div>
+            {% endfor %}
+          </div>
+          <div class="small mt-2">当前难度比例合计：<span id="smart-calc-diff" class="text-success">100%</span>（系统自动按比例折算各难度抽题数量）</div>
+          <div class="form-check form-switch mt-2">
+            <input class="form-check-input" type="checkbox" name="allow_difficulty_fallback" value="1" id="swFallback" checked>
+            <label class="form-check-label small" for="swFallback">题量不足时允许邻近难度替补并在报告中注明（关闭则严格只抽对应难度）</label>
+          </div>
+        </div>
+
+        <div class="col-lg-7">
+          <h5 class="fw-bold mb-3 text-primary">2. 各题型数量与单题基准分</h5>
+          <div class="small text-muted mb-2">勾选并填写每种题型要抽取的数量。单题基准分用于按目标总分等比缩放；系统最终会自动微调凑整到目标总分（0.5 分步进）。</div>
+          <div class="table-responsive">
+            <table class="table table-bordered align-middle bg-white small mb-2">
+              <thead class="table-light"><tr><th>题型</th><th style="width:120px">抽取数量</th><th style="width:120px">基准分/题</th></tr></thead>
+              <tbody>
+                {% for qt in question_types %}
+                {% set default_n = 14 if qt == '单项选择题' else (4 if qt == '填空题' else (2 if qt in ['实验题','综合题'] else 0)) %}
+                <tr>
+                  <td class="fw-semibold">{{ qt }}</td>
+                  <td><input type="number" min="0" max="50" class="form-control form-control-sm type-count-input" data-qt="{{ qt }}" name="tc_{{ qt }}" value="{{ default_n }}"></td>
+                  <td><input type="number" step="0.5" min="0.5" class="form-control form-control-sm type-score-input" data-qt="{{ qt }}" name="ts_{{ qt }}" value="{{ default_scores.get(qt, 6) }}"></td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          <div class="p-3 bg-light rounded-3 small mb-3">预估题数：<strong id="smart-calc-count">0</strong> 题 · 基准分合计：<strong id="smart-calc-score">0</strong> 分</div>
+
+          <h5 class="fw-bold mb-2 text-primary">4. 范围限制（可留空表示不限）</h5>
+          <label class="form-label fw-semibold small">知识点覆盖范围（可多选，勾选父模块包含全部子分支）</label>
+          <select class="form-select form-select-sm mb-3" name="knowledge_ids" multiple size="7">
+            {{ m.kp_options(top_kps, children_map) }}
+          </select>
+          <div class="mb-3">
+            <label class="form-label fw-semibold small">指定试题年份（用逗号分隔，如：2023,2024,2025；留空不限）</label>
+            <input class="form-control form-control-sm" name="years" placeholder="2023,2024,2025">
+          </div>
+          <label class="form-label fw-semibold small">试题来源类型（多选，默认不限）</label>
+          <div class="row g-1">
+            {% for st in source_types %}<div class="col-6"><div class="form-check small"><input class="form-check-input" type="checkbox" name="source_types" value="{{ st }}" id="sst{{ loop.index }}"><label class="form-check-label" for="sst{{ loop.index }}">{{ st }}</label></div></div>{% endfor %}
+          </div>
+          <div class="alert alert-light border small mt-3 mb-3">
+            说明：初始示例库为明确标注的原创示例题，数量有限。如果设定的题型/难度数量超出题库现有数量，系统会按可抽范围生成并在报告中列出缺题明细，不会重复抽同一道题凑数。
+          </div>
+
+          <div class="d-grid gap-2 d-sm-flex">
+            <button type="submit" class="btn btn-chem-primary btn-lg px-5">立即智能组卷并保存</button>
+            <a class="btn btn-outline-secondary btn-lg" href="{{ url_for('papers.paper_list', tab='mine') }}">查看我的历史组卷</a>
+          </div>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

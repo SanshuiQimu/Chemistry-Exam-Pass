@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+{% import "macros.html" as m with context %}
+{% block title %}个人中心{% endblock %}
+{% block content %}
+<div class="row g-4">
+  <div class="col-lg-3">
+    <div class="chem-card">
+      <div class="chem-card-body text-center border-bottom">
+        <div class="rounded-circle mx-auto mb-2 d-flex align-items-center justify-content-center fw-bold text-white" style="width:64px;height:64px;font-size:1.6rem;background:linear-gradient(135deg,#1d4ed8,#3b82f6)">{{ current_user.display_name[:1] }}</div>
+        <h5 class="fw-bold mb-1">{{ current_user.display_name }}</h5>
+        <span class="badge {{ 'bg-warning text-dark' if current_user.is_admin else 'bg-primary' }}">{{ '管理员' if current_user.is_admin else '激活用户' }}</span>
+        <div class="small text-muted mt-2">用户 ID #{{ current_user.id }}</div>
+      </div>
+      <div class="list-group list-group-flush">
+        {% set navs = [('profile','👤 个人资料与激活码'),('favorites','⭐ 我的收藏'),('wrong','📕 我的错题本'),('papers','📄 我的组卷'),('records','📊 我的答题记录'),('uploads','📤 我的上传记录'),('history','🕒 我的浏览历史'),('devices','💻 已激活设备管理')] %}
+        {% for key, label in navs %}
+        <a href="{{ url_for('users.user_center', tab=key) }}" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center {{ 'active' if tab == key }}">{{ label }}<span class="badge {{ 'bg-white text-primary' if tab == key else 'bg-light text-dark' }}">{{ counts[key] if key in counts else '' }}</span></a>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-9">
+    {% if tab == 'profile' %}
+    <div class="chem-card">
+      <div class="chem-card-header"><h5 class="mb-0 fw-bold">个人资料</h5></div>
+      <div class="chem-card-body">
+        <form method="post" action="{{ url_for('users.update_profile') }}" class="row g-2 align-items-end mb-4">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="col-md-6"><label class="form-label fw-semibold">显示昵称（同一激活码下所有设备共享）</label><input class="form-control" name="display_name" value="{{ current_user.display_name }}" maxlength="40" required></div>
+          <div class="col-md-3"><button class="btn btn-chem-primary w-100" type="submit">保存昵称</button></div>
+        </form>
+        <hr>
+        <h6 class="fw-bold">激活码备份与切换（替代原“修改密码”）</h6>
+        <p class="small text-muted">本平台无账号密码，激活码就是你的身份凭证。请妥善备份本码；以后重装浏览器或在手机/平板上输入同一个码，即可找回同一份用户数据。</p>
+        <div class="p-3 bg-light rounded-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <code id="my-code-plain" class="fs-5 text-primary" data-shown="0">{{ code_obj.code_hint if code_obj else '••••••••••••' }}</code>
+          <div class="d-flex gap-2">
+            <button id="btn-reveal-code" type="button" class="btn btn-sm btn-outline-primary">查看 / 隐藏完整激活码</button>
+            <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('auth.activate', switch=1) }}">切换其他激活码</a>
+            <form method="post" action="{{ url_for('auth.logout') }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn btn-sm btn-outline-danger" type="submit">退出本设备</button>
+            </form>
+          </div>
+        </div>
+        <div class="alert alert-warning small mt-3 mb-0">提示：修改密码需求已由“切换激活码 + 本设备吊销/解绑”替代。不要把激活码发给不希望共享你个人收藏与错题数据的人。</div>
+      </div>
+    </div>
+
+    {% elif tab == 'favorites' %}
+    <div class="chem-card"><div class="chem-card-header"><h5 class="mb-0 fw-bold">我的收藏（{{ counts.favorites }}）</h5></div><div class="chem-card-body">
+      {% for fav in favorites %}{{ m.q_card(fav.question) }}{% else %}<p class="text-muted text-center py-4">暂无收藏试题。</p>{% endfor %}
+      {{ m.pager(pagination) }}
+    </div></div>
+
+    {% elif tab == 'wrong' %}
+    <div class="chem-card">
+      <div class="chem-card-header"><h5 class="mb-0 fw-bold">我的错题本</h5><a class="btn btn-sm {{ 'btn-primary' if only_unmastered else 'btn-outline-primary' }}" href="{{ url_for('users.user_center', tab='wrong', unmastered=0 if only_unmastered else 1) }}">{{ '查看全部（含已掌握）' if only_unmastered else '只看待复习错题' }}</a></div>
+      <div class="chem-card-body">
+        {% for w in wrongs %}
+        <div class="chem-card border {% if w.mastered %}border-success-subtle{% endif %}">
+          <div class="chem-card-body py-3">
+            <div class="d-flex justify-content-between flex-wrap small mb-2"><span><span class="font-monospace text-primary fw-bold">{{ w.question.question_id }}</span> {{ w.question.question_type }} · 错 {{ w.wrong_count }} 次 · 最近错误 {{ w.last_wrong_at.strftime('%Y-%m-%d %H:%M') if w.last_wrong_at else '' }}</span><span class="badge {{ 'bg-success' if w.mastered else 'bg-danger' }}">{{ '已掌握' if w.mastered else '待复习' }}</span></div>
+            <div class="q-stem mb-2">{{ w.question.content|safe }}</div>
+            <div class="small text-danger mb-2">上次作答：{{ w.last_answer or '（空）' }}</div>
+            <details class="small mb-2"><summary class="text-primary" style="cursor:pointer">查看参考答案与解析</summary><div class="answer-panel mt-1">{{ w.question.correct_answer|safe if w.question.correct_answer else '（缺答案）' }}</div><div class="analysis-panel mt-1">{{ w.question.detailed_analysis|safe if w.question.detailed_analysis else '（缺解析）' }}</div></details>
+            <div class="d-flex flex-wrap gap-2">
+              <a class="btn btn-sm btn-outline-primary" href="{{ url_for('questions.question_detail', qcode=w.question.question_id) }}">去在线重做</a>
+              <form method="post" action="{{ url_for('users.wrong_action', wid=w.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="{{ 'unmaster' if w.mastered else 'mastered' }}"><button class="btn btn-sm {{ 'btn-outline-warning' if w.mastered else 'btn-success' }}">{{ '标记为待复习' if w.mastered else '标记为已掌握' }}</button></form>
+              <form method="post" action="{{ url_for('users.wrong_action', wid=w.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="delete"><button class="btn btn-sm btn-outline-danger">移出错题本</button></form>
+            </div>
+          </div>
+        </div>
+        {% else %}<p class="text-muted text-center py-4">错题本为空，继续保持！</p>{% endfor %}
+        {{ m.pager(pagination) }}
+      </div>
+    </div>
+
+    {% elif tab == 'papers' %}
+    <div class="chem-card"><div class="chem-card-header"><h5 class="mb-0 fw-bold">我的组卷（{{ counts.papers }}）</h5><a class="btn btn-sm btn-chem-primary" href="{{ url_for('papers.smart_paper') }}">＋ 新组一卷</a></div><div class="chem-card-body">
+      {% for p in papers %}
+      <div class="border rounded-3 p-3 mb-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div><div class="fw-bold">{{ p.title }}</div><div class="small text-muted">{{ p.grade }} · {{ p.questions|length }} 题 · {{ '%g'|format(p.total_score) }} 分 · {{ '已公开' if p.is_public else '私有' }} · {{ p.updated_at.strftime('%Y-%m-%d %H:%M') }}</div></div>
+        <div class="btn-group btn-group-sm flex-wrap">
+          <a class="btn btn-outline-primary" href="{{ url_for('papers.paper_detail', pid=p.id) }}">查看/导出</a>
+          {% if p.mode == 'manual' %}<a class="btn btn-outline-secondary" href="{{ url_for('papers.paper_builder', load=p.id) }}">编辑</a>{% endif %}
+          <a class="btn btn-chem-primary" href="{{ url_for('papers.paper_answer', pid=p.id) }}">答题</a>
+        </div>
+      </div>
+      {% else %}<p class="text-muted text-center py-4">还没有创建试卷。</p>{% endfor %}
+      {{ m.pager(pagination) }}
+    </div></div>
+
+    {% elif tab == 'records' %}
+    <div class="chem-card"><div class="chem-card-header"><h5 class="mb-0 fw-bold">我的答题记录（{{ counts.records }}）</h5></div><div class="chem-card-body">
+      {% for r in records %}
+      <div class="border rounded-3 p-3 mb-2 d-flex flex-wrap justify-content-between align-items-center">
+        <div><div class="fw-bold">#{{ r.id }} · {{ '整卷答题' if r.mode == 'paper' else '单题练习' }}{% if r.paper %}：{{ r.paper.title }}{% endif %}</div><div class="small text-muted">{{ r.created_at.strftime('%Y-%m-%d %H:%M:%S') }} · {{ (r.detail|length) }} 题</div></div>
+        <div class="d-flex align-items-center gap-3"><span class="badge bg-primary fs-6">{{ '%g'|format(r.score) }} / {{ '%g'|format(r.total_score) }}</span><a class="btn btn-sm btn-outline-primary" href="{{ url_for('papers.exam_record_detail', rid=r.id) }}">查看报告</a></div>
+      </div>
+      {% else %}<p class="text-muted text-center py-4">暂无答题记录。</p>{% endfor %}
+      {{ m.pager(pagination) }}
+    </div></div>
+
+    {% elif tab == 'uploads' %}
+    <div class="chem-card"><div class="chem-card-header"><h5 class="mb-0 fw-bold">我的导入任务与上传文件</h5><a class="btn btn-sm btn-chem-primary" href="{{ url_for('importer.import_center') }}">去导入</a></div><div class="chem-card-body">
+      <h6 class="fw-bold">最近导入任务</h6>
+      {% for t in my_tasks %}<div class="small border-bottom py-2 d-flex justify-content-between"><span>{{ t.name }}（状态：{{ t.status }}）</span><a href="{{ url_for('importer.task_detail', tid=t.id) }}">查看进度</a></div>{% else %}<p class="small text-muted">暂无导入任务</p>{% endfor %}
+      <h6 class="fw-bold mt-4">上传文件记录（存储于：{{ import_dir }}）</h6>
+      <div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>文件名</th><th>大小</th><th>上传时间</th><th>原件</th></tr></thead><tbody>
+        {% for f in files %}<tr><td>{{ f.original_name }}</td><td>{{ '%.1f'|format(f.size_bytes/1024) }} KB</td><td class="small">{{ f.created_at.strftime('%Y-%m-%d %H:%M') }}</td><td>{% if f.url %}<a class="btn btn-xs btn-sm btn-outline-secondary py-0" href="{{ f.url }}" target="_blank">打开/下载</a>{% else %}—{% endif %}</td></tr>{% else %}<tr><td colspan="4" class="text-muted text-center">暂无上传文件</td></tr>{% endfor %}
+      </tbody></table></div>
+      {{ m.pager(pagination) }}
+    </div></div>
+
+    {% elif tab == 'history' %}
+    <div class="chem-card">
+      <div class="chem-card-header"><h5 class="mb-0 fw-bold">我的浏览历史（{{ counts.history }}）</h5><form method="post" action="{{ url_for('users.clear_history') }}" onsubmit="return confirm('确定清空全部浏览历史吗？')"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-outline-danger">清空浏览历史</button></form></div>
+      <div class="chem-card-body">
+        {% for h in histories %}<div class="border-bottom py-2 d-flex justify-content-between align-items-center gap-2"><div class="text-truncate"><a href="{{ url_for('questions.question_detail', qcode=h.question.question_id) }}" class="text-dark">{{ h.question.question_id }} · {{ h.question.plain_text[:55] }}</a><div class="small text-muted">{{ h.viewed_at.strftime('%Y-%m-%d %H:%M') if h.viewed_at else '' }}</div></div><form method="post" action="{{ url_for('users.delete_history', hid=h.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-outline-secondary">删除</button></form></div>{% else %}<p class="text-muted text-center py-4">暂无浏览记录。</p>{% endfor %}
+        {{ m.pager(pagination) }}
+      </div>
+    </div>
+
+    {% elif tab == 'devices' %}
+    <div class="chem-card">
+      <div class="chem-card-header"><h5 class="mb-0 fw-bold">已激活设备管理</h5></div>
+      <div class="chem-card-body">
+        <p class="small text-muted">吊销某台设备后，该设备浏览器保存的持久凭证立即失效，下次访问必须重新输入激活码。当前激活码允许在多台设备同时使用。</p>
+        {% for d in active_devices %}
+        <div class="border rounded-3 p-3 mb-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <div><div class="fw-bold">{{ d.device_name }}</div><div class="small text-muted">激活于 {{ d.created_at.strftime('%Y-%m-%d %H:%M') if d.created_at else '' }} · 最近使用 {{ d.last_used_at.strftime('%Y-%m-%d %H:%M') if d.last_used_at else '' }}</div></div>
+          <form method="post" action="{{ url_for('users.revoke_device', did=d.id) }}" onsubmit="return confirm('确认吊销该设备凭证吗？')">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-outline-danger">吊销设备</button>
+          </form>
+        </div>
+        {% else %}<p class="text-muted">暂无有效设备记录。</p>{% endfor %}
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

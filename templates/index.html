@@ -1,0 +1,172 @@
+{% extends "base.html" %}
+{% import "macros.html" as m with context %}
+{% block title %}首页{% endblock %}
+{% block content %}
+<div class="hero-banner">
+  <div class="row align-items-center g-4">
+    <div class="col-lg-8">
+      <div class="d-inline-flex align-items-center gap-2 px-3 py-1 rounded-pill mb-3 small" style="background:rgba(255,255,255,.14)">
+        <span>高中化学 · 浙江学考与高考备考 · 独立题库设计</span>
+      </div>
+      <h1 class="h2 fw-bold mb-3 text-white">高中化学搜题、精解、智能组卷与错题管理一体化平台</h1>
+      <p class="mb-4 text-white-50">支持 8 大题型、4 档难度、多级知识点组合筛选；题目、参考答案、详细解析独立存储与审核；一键生成并导出 A4 PDF / Word 学生版、教师版、答案版。</p>
+      <form class="search-box d-flex align-items-center" action="{{ url_for('questions.question_list') }}" method="get">
+        <input class="form-control form-control-lg" name="q" placeholder="输入关键词、化学式（如 氧化还原、Fe³⁺）或题号 QWC…">
+        <button class="btn btn-chem-orange btn-lg px-4 text-nowrap" type="submit">搜索试题</button>
+      </form>
+      <div class="mt-3 d-flex flex-wrap gap-3 small">
+        <a class="text-white text-decoration-underline" href="{{ url_for('questions.question_list', sort='hot') }}">热门试题排行</a>
+        <a class="text-white text-decoration-underline" href="{{ url_for('papers.smart_paper') }}">智能组卷</a>
+        <a class="text-white text-decoration-underline" href="{{ url_for('papers.paper_builder') }}">手动组卷</a>
+        <a class="text-white text-decoration-underline" href="{{ url_for('importer.import_center') }}">导入本地试卷/文件</a>
+      </div>
+    </div>
+    <div class="col-lg-4">
+      <div class="bg-white text-dark rounded-4 p-3 shadow-lg">
+        <div class="row text-center g-0">
+          <div class="col-4 stat-box border-end"><div class="stat-num">{{ stats.questions }}</div><div class="small text-muted">公开试题总数</div></div>
+          <div class="col-4 stat-box border-end"><div class="stat-num">{{ stats.papers }}</div><div class="small text-muted">公开试卷总数</div></div>
+          <div class="col-4 stat-box"><div class="stat-num">{{ stats.knowledge }}</div><div class="small text-muted">知识点总数</div></div>
+        </div>
+        <div class="small text-muted text-center pt-2 border-top">全部统计实时读取数据库，不使用写死数字</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 学科入口 -->
+<div class="chem-card">
+  <div class="chem-card-body d-flex flex-wrap align-items-center justify-content-between gap-3">
+    <div class="d-flex align-items-center gap-3">
+      <div class="rounded-3 bg-primary text-white d-flex align-items-center justify-content-center fw-bold" style="width:54px;height:54px;font-size:1.4rem">化</div>
+      <div><h5 class="mb-1 fw-bold">高中学科入口：高中化学</h5><div class="small text-muted">覆盖必修第一/二册、选择性必修 1–3（物质结构与性质、化学反应原理、有机化学基础）</div></div>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      {% for g in ['高一','高二','高三'] %}<a class="btn btn-outline-primary btn-sm" href="{{ url_for('questions.question_list', grade=g) }}">{{ g }}试题</a>{% endfor %}
+      <a class="btn btn-primary btn-sm" href="{{ url_for('questions.question_list') }}">进入全部试题中心 →</a>
+    </div>
+  </div>
+</div>
+
+<!-- 四大专区 -->
+<div class="row g-3 mb-2">
+  {% for z in zones %}
+  <div class="col-md-6 col-xl-3">
+    <div class="zone-card h-100 d-flex flex-column" style="background:{{ z.bg }}">
+      <div class="d-flex justify-content-between align-items-start mb-2">
+        <h5 class="fw-bold mb-0 text-white">{{ z.title }}</h5>
+        <span class="badge bg-white text-dark">{{ z.count }} 题</span>
+      </div>
+      <p class="small mb-3" style="color:rgba(255,255,255,.85)">{{ z.desc }}</p>
+      {% if z.count == 0 %}
+        <div class="small mb-2 p-2 rounded" style="background:rgba(0,0,0,.14)">当前库内暂无该来源已审核真题/试题，不以其他题冒充。可导入自有真题文件并审核上架。</div>
+      {% else %}
+        <ul class="list-unstyled small mb-3 flex-grow-1">
+          {% for sq in z.samples %}<li class="text-truncate mb-1">• <a href="{{ url_for('questions.question_detail', qcode=sq.question_id) }}">{{ sq.plain_text[:32] }}…</a></li>{% endfor %}
+        </ul>
+      {% endif %}
+      <div class="mt-auto d-flex gap-2 flex-wrap">
+        <a class="btn btn-sm btn-light fw-semibold" href="{{ url_for('questions.question_list', source_type=z.stypes) }}">进入专区（{{ z.count }}）</a>
+        {% if z.count == 0 %}<a class="btn btn-sm btn-outline-light" href="{{ url_for('importer.import_center') }}">去导入</a>{% endif %}
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="row g-4 mt-0">
+  <div class="col-lg-8">
+    <div class="chem-card">
+      <div class="chem-card-header"><h5 class="mb-0 fw-bold">🆕 最新上传 / 收录试题</h5><a href="{{ url_for('questions.question_list', sort='newest') }}" class="small">查看全部 →</a></div>
+      <div class="chem-card-body">
+        {% for q in latest_questions %}
+        <div class="border-bottom pb-2 mb-2">
+          <div class="d-flex justify-content-between align-items-center small mb-1">
+            <div><span class="fw-bold text-primary">{{ q.question_id }}</span> <span class="badge bg-light text-dark">{{ q.question_type }}</span> <span class="badge bg-light text-dark">{{ q.difficulty }}</span></div>
+            <span class="text-muted">{{ q.created_at.strftime('%Y-%m-%d') if q.created_at else '' }}</span>
+          </div>
+          <a href="{{ url_for('questions.question_detail', qcode=q.question_id) }}" class="text-dark fw-medium">{{ q.plain_text[:90] }}{% if q.plain_text|length > 90 %}…{% endif %}</a>
+        </div>
+        {% else %}<p class="text-muted text-center py-4">暂无已审核公开试题。</p>{% endfor %}
+      </div>
+    </div>
+
+    <div class="chem-card">
+      <div class="chem-card-header"><h5 class="mb-0 fw-bold">📄 推荐试卷</h5><a href="{{ url_for('papers.paper_list') }}" class="small">进入试卷中心 →</a></div>
+      <div class="chem-card-body">
+        {% if recommended_papers %}
+        <div class="row g-3">
+          {% for p in recommended_papers %}
+          <div class="col-md-6">
+            <div class="border rounded-3 p-3 h-100 bg-light">
+              <div class="fw-bold text-truncate mb-1" title="{{ p.title }}">{{ p.title }}</div>
+              <div class="small text-muted mb-2">{{ p.grade }} · {{ p.exam_type }} · {{ p.questions|length }} 题 · {{ '%g'|format(p.total_score) }} 分 · {{ p.duration_minutes }} 分钟</div>
+              <a class="btn btn-sm btn-outline-primary me-1" href="{{ url_for('papers.paper_detail', pid=p.id) }}">查看试卷</a>
+              <a class="btn btn-sm btn-outline-success" href="{{ url_for('papers.paper_answer', pid=p.id) }}">在线答题</a>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+        {% else %}
+        <div class="text-center text-muted py-3">
+          <p class="mb-2">暂无已公开推荐的试卷。</p>
+          <a class="btn btn-sm btn-chem-primary" href="{{ url_for('papers.smart_paper') }}">立即智能组卷</a>
+          <a class="btn btn-sm btn-outline-primary" href="{{ url_for('papers.paper_builder') }}">手动组卷</a>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="chem-card">
+      <div class="chem-card-header"><h5 class="mb-0 fw-bold">🔥 热门试题排行榜</h5></div>
+      <div class="chem-card-body py-2">
+        <ol class="list-group list-group-numbered list-group-flush">
+          {% for q in hot_questions %}
+          <li class="list-group-item d-flex justify-content-between align-items-start border-0 py-2 px-0">
+            <div class="ms-2 me-auto pe-2 text-truncate"><a href="{{ url_for('questions.question_detail', qcode=q.question_id) }}" class="text-dark small" title="{{ q.plain_text }}">{{ q.plain_text[:36] }}</a></div>
+            <span class="badge badge-soft-orange rounded-pill flex-shrink-0">{{ q.views_count }}</span>
+          </li>
+          {% endfor %}
+        </ol>
+      </div>
+    </div>
+
+    <div class="chem-card">
+      <div class="chem-card-header"><h5 class="mb-0 fw-bold">🧠 高频知识点</h5><a href="{{ url_for('knowledge.knowledge_index') }}" class="small">知识点库</a></div>
+      <div class="chem-card-body">
+        {% if hot_kps %}
+          {% for kp, cnt in hot_kps %}
+          <a href="{{ url_for('knowledge.knowledge_detail', kid=kp.id) }}" class="d-flex justify-content-between align-items-center py-2 border-bottom text-decoration-none">
+            <span class="text-dark small">{{ loop.index }}. {{ kp.name }}</span>
+            <span class="badge bg-primary-subtle text-primary">{{ cnt }} 题</span>
+          </a>
+          {% endfor %}
+        {% else %}
+          <p class="small text-muted mb-2">关联统计将随题目审核与知识点匹配自动生成，也可直接浏览知识点体系：</p>
+          <a class="btn btn-sm btn-outline-primary" href="{{ url_for('knowledge.knowledge_index') }}">浏览 16 大知识模块</a>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="chem-card">
+      <div class="chem-card-header"><h5 class="mb-0 fw-bold">📌 我的学习工作台</h5></div>
+      <div class="chem-card-body">
+        <div class="row g-2 text-center small mb-3">
+          <div class="col-6"><div class="p-3 rounded-3 bg-light"><div class="fs-5 fw-bold text-primary">{{ my_stats.favorites }}</div>收藏题</div></div>
+          <div class="col-6"><div class="p-3 rounded-3 bg-light"><div class="fs-5 fw-bold text-danger">{{ my_stats.wrong }}</div>未掌握错题</div></div>
+          <div class="col-6"><div class="p-3 rounded-3 bg-light"><div class="fs-5 fw-bold text-primary">{{ my_stats.papers }}</div>我的试卷</div></div>
+          <div class="col-6"><div class="p-3 rounded-3 bg-light"><div class="fs-5 fw-bold text-warning">{{ my_stats.tasks }}</div>导入任务</div></div>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+          <a class="btn btn-sm btn-outline-primary" href="{{ url_for('users.user_center', tab='favorites') }}">我的收藏</a>
+          <a class="btn btn-sm btn-outline-danger" href="{{ url_for('users.user_center', tab='wrong') }}">错题本</a>
+          <a class="btn btn-sm btn-outline-success" href="{{ url_for('users.user_center', tab='records') }}">答题记录</a>
+          {% if current_user.is_admin and stats.pending %}<a class="btn btn-sm btn-warning" href="{{ url_for('admin.audit_queue') }}">待审核 {{ stats.pending }} 题</a>{% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

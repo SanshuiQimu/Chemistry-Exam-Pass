@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}激活码管理{% endblock %}
+{% block content %}
+{% include "admin/_nav.html" %}
+<div class="row g-4">
+  <div class="col-lg-4">
+    <div class="chem-card">
+      <div class="chem-card-header"><h6 class="mb-0 fw-bold">＋ 生成新激活码</h6></div>
+      <div class="chem-card-body small">
+        <form method="post" class="d-grid gap-2">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <label class="form-label mb-0 fw-semibold">生成数量（1–30）</label>
+          <input type="number" class="form-control form-control-sm" name="count" min="1" max="30" value="1">
+          <label class="form-label mb-0 fw-semibold">备注标签</label>
+          <input class="form-control form-control-sm" name="label" placeholder="如：高一备课组 / 学生公开码">
+          <label class="form-label mb-0 fw-semibold">自定义码（留空则自动生成 HX-XXXX-XXXX-XXXX）</label>
+          <input class="form-control form-control-sm font-monospace" name="custom_code" placeholder="数量须为 1 时才可自定义">
+          <label class="form-label mb-0 fw-semibold">到期时间（可选，不填长期有效）</label>
+          <input type="datetime-local" class="form-control form-control-sm" name="expires_at">
+          <div class="form-check form-switch mt-1">
+            <input class="form-check-input" type="checkbox" name="is_admin" value="1" id="isAdminCode">
+            <label class="form-check-label fw-semibold" for="isAdminCode">设为管理员激活码（可进后台管理）</label>
+          </div>
+          <button type="submit" class="btn btn-chem-primary">立即生成激活码</button>
+        </form>
+        <div class="alert alert-light border mt-3 mb-0 small">
+          管理员通过本表中的码激活后自动获得后台权限；普通码用户只能使用前台功能、上传文件与个人中心。
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-8">
+    <div class="chem-card">
+      <div class="chem-card-header"><h6 class="mb-0 fw-bold">全部激活码（{{ code_rows|length }}）</h6><a class="btn btn-sm btn-success" href="{{ url_for('admin.codes_export') }}">导出全部 CSV</a></div>
+      <div class="chem-card-body">
+        <div class="table-responsive">
+          <table class="table table-sm align-middle small">
+            <thead class="table-light"><tr><th>激活码（可复制）</th><th>备注 / 权限</th><th>用户与设备</th><th>状态</th><th>操作</th></tr></thead>
+            <tbody>
+              {% for row in code_rows %}
+              {% set c = row.obj %}
+              <tr>
+                <td class="font-monospace text-nowrap"><strong class="text-primary">{{ row.plain }}</strong><br><button type="button" class="btn btn-link btn-sm p-0 py-0" data-copy-text="{{ row.plain }}">复制</button></td>
+                <td>{{ c.label }}{% if c.is_admin %}<br><span class="badge bg-warning text-dark">管理员码</span>{% endif %}<div class="text-muted" style="font-size:.72rem">{{ c.code_hint }}…</div></td>
+                <td class="text-nowrap">{{ row.users_count }} 个用户<br><span class="text-muted">{{ row.devices_count }} 台活跃设备</span></td>
+                <td><span class="badge {{ 'bg-success' if c.is_active else 'bg-danger' }}">{{ '启用' if c.is_active else '停用' }}</span><div class="text-muted small">{{ c.expires_at.strftime('%Y-%m-%d') if c.expires_at else '长期' }}</div></td>
+                <td class="text-nowrap">
+                  <form method="post" action="{{ url_for('admin.code_toggle', cid=c.id) }}" class="d-inline"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="active"><button class="btn btn-xs btn-sm {{ 'btn-outline-danger' if c.is_active else 'btn-outline-success' }} py-0">{{ '停用' if c.is_active else '启用' }}</button></form>
+                  <form method="post" action="{{ url_for('admin.code_toggle', cid=c.id) }}" class="d-inline"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="admin"><button class="btn btn-xs btn-sm btn-outline-secondary py-0">{{ '取消管理' if c.is_admin else '设为管理' }}</button></form>
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <div class="small text-muted mt-2">说明：激活码明文经 Fernet 对称加密后存入数据库，哈希用于精确比对。请勿在修改 SECRET_KEY 后删除本表；若更换 SECRET_KEY，已加密明文将不可用但哈希校验也会失效，因此生产环境务必固定 SECRET_KEY。</div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

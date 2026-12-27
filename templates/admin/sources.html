@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}数据源管理{% endblock %}
+{% block content %}
+{% include "admin/_nav.html" %}
+<div class="alert alert-info small">
+  <strong>模块化解析说明：</strong>不同数据源使用独立适配器（generic / zujuan / zxxk）并通过每个数据源自己的 CSS 选择器 JSON 配置覆盖默认选择器。核心题库业务不绑定任何网站的 DOM。默认已收录附件爬虫的组卷网选择器，但学科前缀已改为高中化学 <code>gzhx</code>。
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-8">
+    {% for ds in sources %}
+    <div class="chem-card">
+      <div class="chem-card-header">
+        <div><span class="fw-bold">#{{ ds.id }} {{ ds.name }}</span> <span class="badge bg-primary">{{ ds.adapter }}</span> <span class="badge {{ 'bg-success' if ds.status == 'active' else 'bg-secondary' }}">{{ ds.status }}</span></div>
+        <span class="small text-muted">最小间隔 {{ ds.min_interval_seconds }}s · 最近采集：{{ ds.last_collected_at.strftime('%Y-%m-%d %H:%M') if ds.last_collected_at else '从未' }}</span>
+      </div>
+      <div class="chem-card-body">
+        <form method="post" action="{{ url_for('admin.source_update', sid=ds.id) }}" class="row g-2 small">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="col-md-6"><label class="form-label mb-1">名称</label><input class="form-control form-control-sm" name="name" value="{{ ds.name }}"></div>
+          <div class="col-md-6"><label class="form-label mb-1">网址</label><input class="form-control form-control-sm" name="url" value="{{ ds.url }}"></div>
+          <div class="col-md-4"><label class="form-label mb-1">来源类型</label><input class="form-control form-control-sm" name="source_type" value="{{ ds.source_type }}"></div>
+          <div class="col-md-4"><label class="form-label mb-1">授权情况</label><input class="form-control form-control-sm" name="authorization_status" value="{{ ds.authorization_status }}"></div>
+          <div class="col-md-4"><label class="form-label mb-1">允许访问方式</label><input class="form-control form-control-sm" name="allowed_method" value="{{ ds.allowed_method }}"></div>
+          <div class="col-md-4"><label class="form-label mb-1">适配器</label><select class="form-select form-select-sm" name="adapter">{% for a in adapters %}<option value="{{ a }}" {{ 'selected' if ds.adapter == a }}>{{ a }}</option>{% endfor %}</select></div>
+          <div class="col-md-4"><label class="form-label mb-1">状态</label><select class="form-select form-select-sm" name="status"><option value="active" {{ 'selected' if ds.status == 'active' }}>启用 active</option><option value="disabled" {{ 'selected' if ds.status == 'disabled' }}>停用 disabled</option></select></div>
+          <div class="col-md-4"><label class="form-label mb-1">最小访问间隔(秒，≥5)</label><input type="number" min="5" class="form-control form-control-sm" name="min_interval_seconds" value="{{ ds.min_interval_seconds }}"></div>
+          <div class="col-12"><label class="form-label mb-1">解析配置 JSON（可含 selectors 选择器映射、subject_code、type_codes 等）</label>
+            <textarea class="form-control form-control-sm font-monospace" name="config_json" rows="4">{{ ds.config|tojson(indent=2) }}</textarea>
+          </div>
+          <div class="col-12"><label class="form-label mb-1">备注</label><input class="form-control form-control-sm" name="notes" value="{{ ds.notes }}"></div>
+          <div class="col-12 d-flex flex-wrap gap-2">
+            <button class="btn btn-sm btn-primary" type="submit" name="action" value="save">保存数据源</button>
+            {% if ds.adapter == 'zujuan' %}<button class="btn btn-sm btn-outline-secondary" type="submit" name="action" value="preset_zujuan">恢复附件移植选择器</button>{% endif %}
+            <button class="btn btn-sm btn-outline-danger" type="submit" name="action" value="delete" onclick="return confirm('删除或停用此数据源？已有任务的源会改为停用。')">删除/停用</button>
+          </div>
+        </form>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+
+  <div class="col-lg-4">
+    <div class="chem-card">
+      <div class="chem-card-header"><h6 class="mb-0 fw-bold">＋ 新建数据源</h6></div>
+      <div class="chem-card-body">
+        <form method="post" class="small d-grid gap-2">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input class="form-control form-control-sm" name="name" placeholder="数据源名称（唯一）" required>
+          <input class="form-control form-control-sm" name="url" placeholder="数据源网址 URL">
+          <select class="form-select form-select-sm" name="adapter">{% for a in adapters %}<option value="{{ a }}">{{ a }}</option>{% endfor %}</select>
+          <input class="form-control form-control-sm" name="source_type" placeholder="来源类型，如 开放教育资源">
+          <input class="form-control form-control-sm" name="authorization_status" placeholder="授权情况">
+          <input class="form-control form-control-sm" name="allowed_method" placeholder="允许访问方式（如本地HTML导入）">
+          <input type="number" min="5" class="form-control form-control-sm" name="min_interval_seconds" value="8" placeholder="最小间隔秒数">
+          <textarea class="form-control form-control-sm font-monospace" name="config_json" rows="3" placeholder='自定义配置 JSON（可选），如 {"selectors":{"question_item":["div.my-q"]}}'></textarea>
+          <textarea class="form-control form-control-sm" name="notes" rows="2" placeholder="备注说明"></textarea>
+          <button class="btn btn-sm btn-chem-primary" type="submit">新建数据源</button>
+        </form>
+      </div>
+    </div>
+
+    <div class="chem-card">
+      <div class="chem-card-header"><h6 class="mb-0 fw-bold">本地 HTML 试解析（不入库）</h6></div>
+      <div class="chem-card-body small">
+        <form method="post" action="{{ url_for('admin.source_test_parse') }}" enctype="multipart/form-data" class="d-grid gap-2">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="file" class="form-control form-control-sm" name="html_file" accept=".html,.htm">
+          <select class="form-select form-select-sm" name="adapter">{% for a in adapters %}<option value="{{ a }}" {{ 'selected' if a == 'zujuan' }}>{{ a }}</option>{% endfor %}</select>
+          <textarea class="form-control form-control-sm" name="html_text" rows="4" placeholder="或粘贴 HTML 代码片段…"></textarea>
+          <textarea class="form-control form-control-sm font-monospace" name="config_json" rows="2" placeholder="可选：临时覆盖选择器 JSON">{}</textarea>
+          <button class="btn btn-sm btn-outline-primary" type="submit">运行解析测试并预览</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

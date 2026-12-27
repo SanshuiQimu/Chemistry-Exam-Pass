@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}答题记录 #{{ rec.id }}{% endblock %}
+{% block content %}
+<div class="chem-card">
+  <div class="chem-card-body">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+      <div>
+        <h4 class="fw-bold mb-1">答题报告 #{{ rec.id }}</h4>
+        <div class="small text-muted">提交时间：{{ rec.created_at.strftime('%Y-%m-%d %H:%M:%S') if rec.created_at else '' }} · 用时 {{ (rec.duration_seconds // 60) }} 分 {{ (rec.duration_seconds % 60) }} 秒 · {{ '整卷答题' if rec.mode == 'paper' else '单题练习' }}</div>
+      </div>
+      <div class="text-end">
+        <div class="display-6 fw-bold text-primary">{{ '%g'|format(rec.score) }} <small class="fs-5 text-muted">/ {{ '%g'|format(rec.total_score) }} 分</small></div>
+        <div class="small text-muted">主观题自评后总分实时更新</div>
+      </div>
+    </div>
+    <div class="d-flex gap-2 mt-3">
+      {% if rec.paper_id %}<a class="btn btn-sm btn-outline-primary" href="{{ url_for('papers.paper_answer', pid=rec.paper_id) }}">重新作答本卷</a>{% endif %}
+      <a class="btn btn-sm btn-outline-danger" href="{{ url_for('users.user_center', tab='wrong') }}">查看我的错题本</a>
+      <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('users.user_center', tab='records') }}">全部答题记录</a>
+    </div>
+  </div>
+</div>
+
+{% for d in rec.detail %}
+{% set q = qmap.get(d.get('question_pk')) %}
+<div class="chem-card">
+  <div class="chem-card-body">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-2">
+      <div>
+        <span class="fw-bold">第 {{ loop.index }} 题</span>
+        <span class="badge {{ 'bg-success' if d.correct == True else ('bg-danger' if d.correct == False else 'bg-warning text-dark') }}">
+          {{ '正确' if d.correct == True else ('错误' if d.correct == False else '待自评') }}
+        </span>
+        <span class="badge bg-light text-dark">{{ d.question_type }}</span>
+        {% if q %}<a class="ms-1 small font-monospace" href="{{ url_for('questions.question_detail', qcode=q.question_id) }}">{{ q.question_id }}</a>{% endif %}
+      </div>
+      <span class="fw-bold text-primary">得分 {{ '%g'|format(d.score) }} / {{ '%g'|format(d.max_score) }} 分</span>
+    </div>
+    {% if q %}<div class="q-stem mb-2">{{ q.content|safe }}{% if q.options %}<div class="q-options mt-2">{% for opt in q.options %}<div class="small bg-light rounded p-1"><strong>{{ opt.label }}．</strong>{{ opt.content|safe }}</div>{% endfor %}</div>{% endif %}</div>{% else %}<div class="text-muted small mb-2">原题已删除</div>{% endif %}
+    <div class="row g-2 small">
+      <div class="col-md-4"><div class="p-2 rounded bg-light h-100"><strong>我的作答：</strong>{{ d.user_answer or '（未作答）' }}</div></div>
+      <div class="col-md-8"><div class="p-2 rounded answer-panel h-100"><strong>参考答案：</strong>{{ q.correct_answer|safe if q and q.correct_answer else '（未收录）' }}</div></div>
+    </div>
+    {% if q and q.detailed_analysis %}<details class="mt-2 small"><summary class="text-primary" style="cursor:pointer">展开详细解析</summary><div class="analysis-panel mt-2">{{ q.detailed_analysis|safe }}</div></details>{% endif %}
+    {% if (d.correct is none or d.self_graded) and q and rec.user_id == current_user.id %}
+    <div class="mt-2 small d-flex align-items-center gap-2">
+      <span class="text-muted">主观题对照答案自评：</span>
+      <button type="button" class="btn btn-sm btn-success" data-self-grade="1" data-rid="{{ rec.id }}" data-qpk="{{ q.id }}" data-correct="1">我答对了</button>
+      <button type="button" class="btn btn-sm btn-danger" data-self-grade="1" data-rid="{{ rec.id }}" data-qpk="{{ q.id }}" data-correct="0">我答错了（记入错题本）</button>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endfor %}
+{% endblock %}

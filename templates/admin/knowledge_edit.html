@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}编辑知识点 - {{ kp.name }}{% endblock %}
+{% block content %}
+{% include "admin/_nav.html" %}
+<div class="chem-card mx-auto" style="max-width:920px">
+  <div class="chem-card-header"><h5 class="mb-0 fw-bold">编辑知识点：{{ kp.name }}</h5><a class="btn btn-sm btn-outline-secondary" href="{{ url_for('knowledge.knowledge_detail', kid=kp.id) }}">返回知识点详情</a></div>
+  <div class="chem-card-body">
+    <form method="post" class="row g-3 small">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="col-md-4"><label class="form-label fw-semibold">名称</label><input class="form-control form-control-sm" name="name" value="{{ kp.name }}" required></div>
+      <div class="col-md-3"><label class="form-label fw-semibold">年级</label><select class="form-select form-select-sm" name="grade">{% for g in ['高一','高二','高三','通用'] %}<option value="{{ g }}" {{ 'selected' if kp.grade == g }}>{{ g }}</option>{% endfor %}</select></div>
+      <div class="col-md-5"><label class="form-label fw-semibold">外部知识点 ID（如 zsd…）</label><input class="form-control form-control-sm" name="external_id" value="{{ kp.external_id }}"></div>
+      {% for field, label, rows in [('description','知识点介绍',3),('core_concepts','核心概念',3),('formulas','重点公式',3),('equations','相关化学方程式',3),('exam_points','常见考点',3),('common_mistakes','易错点',3)] %}
+      <div class="col-12"><label class="form-label fw-semibold">{{ label }}</label><textarea class="form-control form-control-sm" name="{{ field }}" rows="{{ rows }}">{{ kp|attribute(field) }}</textarea></div>
+      {% endfor %}
+      <div class="col-12"><button class="btn btn-chem-primary" type="submit">保存知识点资料</button></div>
+    </form>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,12 @@
+<div class="exam-paper-page shadow-none p-0">
+  <h4 class="text-center mb-1">{{ title }}</h4>
+  <div class="text-center text-muted small mb-3">{{ version_label }} · 共 {{ basket_rows|length }} 题 · 总分 {{ total }} 分</div>
+  {% for row in basket_rows %}
+  <div class="mb-3 border-bottom pb-2">
+    <div class="fw-semibold small">{{ loop.index }}. （{{ row.q.question_type }}，{{ row.score }} 分） <span class="text-muted fw-normal">{{ row.q.difficulty }}</span></div>
+    <div class="mt-1">{{ row.q.content|safe }}</div>
+    {% if row.q.options %}<div class="q-options">{% for opt in row.q.options %}<div><strong>{{ opt.label }}．</strong>{{ opt.content|safe }}</div>{% endfor %}</div>{% endif %}
+    {% if version != 'student' and row.q.correct_answer %}<div class="small text-success mt-1"><strong>答案：</strong>{{ row.q.correct_answer|safe }}</div>{% endif %}
+  </div>
+  {% endfor %}
+</div>

@@ -1,0 +1,4 @@
+# 可选本地 OCR：仅在本地 Windows/Linux 使用，不要提交给 Vercel 安装
+# 安装本文件前请先按 PaddleOCR 官方说明安装与你机器匹配的 paddlepaddle
+PaddleOCR>=2.7.0,<4.0.0
+paddlepaddle>=2.6.0,<4.0.0

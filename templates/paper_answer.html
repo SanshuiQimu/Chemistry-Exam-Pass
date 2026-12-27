@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}在线答题 - {{ paper.title }}{% endblock %}
+{% block content %}
+<div class="sticky-top bg-white border rounded-3 p-3 mb-3 shadow-sm no-print" style="top:72px;z-index:1020">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <div><strong>{{ paper.title }}</strong><div class="small text-muted">共 {{ paper.questions|length }} 题 · 满分 {{ '%g'|format(paper.total_score) }} 分</div></div>
+    <div class="d-flex align-items-center gap-3">
+      <span id="exam-timer" class="badge bg-danger fs-6 py-2 px-3">--:--</span>
+      <button type="submit" form="online-exam-form" class="btn btn-chem-orange">确认交卷</button>
+    </div>
+  </div>
+</div>
+
+<form id="online-exam-form" method="post" action="{{ url_for('papers.paper_submit', pid=paper.id) }}" data-duration-sec="{{ paper.duration_minutes * 60 }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="duration_seconds" id="duration-seconds-input" value="0">
+  <div class="exam-paper-page w-100" style="max-width:100%">
+    <h4 class="text-center fw-bold">{{ paper.exam_name or paper.title }}</h4>
+    <div class="text-center text-muted small mb-4">姓名（账号昵称）：{{ current_user.display_name }} · 班级：__________ · 学号：__________</div>
+    {% for pq in paper.questions %}
+    {% set q = pq.question %}
+    <div class="mb-4 pb-3 border-bottom">
+      <div class="fw-bold mb-2">第 {{ loop.index }} 题 <span class="badge bg-light text-dark">{{ q.question_type }}</span> <span class="text-danger small">（{{ '%g'|format(pq.score) }} 分）</span></div>
+      <div class="q-stem">{{ q.content|safe }}</div>
+      {% if q.is_choice() %}
+        {% if q.options %}
+          <div class="row g-2 mt-2">
+            {% for opt in q.options %}
+            <div class="col-md-6">
+              <label class="border rounded-3 p-2 d-block h-100 bg-light" style="cursor:pointer">
+                <input type="{{ 'checkbox' if q.question_type == '不定项选择题' else 'radio' }}" name="q_{{ q.id }}" value="{{ opt.label }}" class="me-2">
+                <strong>{{ opt.label }}．</strong>{{ opt.content|safe }}
+              </label>
+            </div>
+            {% endfor %}
+          </div>
+        {% endif %}
+        {% if not q.options or q.question_type == '不定项选择题' %}
+        <div class="mt-2 small"><label class="form-label mb-1">补充/手动填写选项字母：</label><input class="form-control form-control-sm" name="q_{{ q.id }}" placeholder="如 B 或 A,C" style="max-width:240px"></div>
+        {% endif %}
+      {% else %}
+        <textarea class="form-control mt-2" name="q_{{ q.id }}" rows="3" placeholder="请在此输入你的答案、化学方程式或计算过程…"></textarea>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  <div class="text-center py-4 no-print"><button type="submit" class="btn btn-chem-orange btn-lg px-5">交卷并自动批改客观题</button></div>
+</form>
+{% endblock %}

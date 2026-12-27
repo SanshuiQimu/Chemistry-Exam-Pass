@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}AI 草稿审核{% endblock %}
+{% block content %}
+{% include "admin/_nav.html" %}
+<div class="chem-card">
+  <div class="chem-card-header">
+    <div><h5 class="mb-0 fw-bold">AI 化学解析草稿审核</h5><div class="small text-muted">所有 AI 产出均标记“AI 生成”并进入待审队列；绝不自动覆盖原始参考答案。审核通过后才按类型应用或进入题目待审队列。</div></div>
+  </div>
+  <div class="chem-card-body">
+    <div class="d-flex flex-wrap justify-content-between gap-2 mb-3">
+      <div class="btn-group btn-group-sm">
+        {% for s, label in [('pending','待审核'),('approved','已批准'),('rejected','已拒绝'),('all','全部')] %}
+        <a class="btn {{ 'btn-primary' if status == s else 'btn-outline-primary' }}" href="{{ url_for('admin.ai_records', status=s) }}">{{ label }}</a>
+        {% endfor %}
+      </div>
+      <span class="small text-muted">AI 接口状态：<strong class="{{ 'text-success' if ai_enabled else 'text-muted' }}">{{ '已启用' if ai_enabled else '未配置（可到题目详情人工维护解析）' }}</strong></span>
+    </div>
+
+    {% for r in records %}
+    <div class="border rounded-4 p-3 mb-3">
+      <div class="d-flex flex-wrap justify-content-between align-items-center small mb-2">
+        <div><span class="fw-bold">记录 #{{ r.id }}</span> <span class="badge bg-warning text-dark">AI 生成</span> <span class="badge bg-secondary">{{ r.task_type }}</span> 模型 {{ r.model }} · {{ r.created_at.strftime('%Y-%m-%d %H:%M') }}</div>
+        <div>状态：<span class="badge {{ 'bg-success' if r.status == 'approved' else ('bg-danger' if r.status == 'rejected' else 'bg-warning text-dark') }}">{{ r.status }}</span> {% if r.applied %}<span class="text-success small">已应用</span>{% endif %}</div>
+      </div>
+      {% if r.question_id %}
+      <div class="small mb-2 text-muted">关联试题：{% if qmap.get(r.question_id) %}<a href="{{ url_for('questions.question_detail', qcode=qmap[r.question_id].question_id) }}" target="_blank">{{ qmap[r.question_id].question_id }} · {{ qmap[r.question_id].plain_text[:70] }} →</a>{% else %}#{{ r.question_id }}{% endif %}</div>
+      {% endif %}
+      <div class="p-3 bg-light rounded-3 small mb-2">{{ r.output_content|safe }}</div>
+      {% if r.status == 'pending' %}
+      <form method="post" action="{{ url_for('admin.ai_review', rid=r.id) }}" class="d-flex flex-wrap gap-3 align-items-center small">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% if r.task_type == 'analysis' %}
+          <label class="form-check-label"><input type="checkbox" class="form-check-input me-1" name="apply_analysis" value="1" checked>应用到该题详细解析</label>
+          <label class="form-check-label"><input type="checkbox" class="form-check-input me-1" name="overwrite_human" value="1">允许覆盖已有“人工”解析（默认不覆盖）</label>
+        {% endif %}
+        <div class="ms-auto d-flex gap-2">
+          <button type="submit" name="action" value="approve" class="btn btn-sm btn-success">审核通过并应用</button>
+          <button type="submit" name="action" value="reject" class="btn btn-sm btn-outline-danger">拒绝</button>
+        </div>
+      </form>
+      {% endif %}
+    </div>
+    {% else %}
+    <p class="text-center text-muted py-4">当前筛选条件下没有 AI 记录。</p>
+    {% endfor %}
+    {% if pagination.pages > 1 %}<nav class="d-flex justify-content-center"><ul class="pagination pagination-sm">{% for p in range(1, pagination.pages+1) %}<li class="page-item {{ 'active' if p == pagination.page }}"><a class="page-link" href="{{ url_for('admin.ai_records', page=p, status=status, task_type=task_type) }}">{{ p }}</a></li>{% endfor %}</ul></nav>{% endif %}
+  </div>
+</div>
+{% endblock %}

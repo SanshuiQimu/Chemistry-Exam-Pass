@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}解析测试结果{% endblock %}
+{% block content %}
+{% include "admin/_nav.html" %}
+<div class="chem-card">
+  <div class="chem-card-header">
+    <h5 class="mb-0 fw-bold">解析预览结果（适配器：{{ adapter_name }}，共 {{ parsed.questions|length }} 题，未写入数据库）</h5>
+    <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('admin.sources_manage') }}">返回数据源管理</a>
+  </div>
+  <div class="chem-card-body">
+    {% if parsed.blocked_reason %}<div class="alert alert-danger">{{ parsed.blocked_reason }}</div>{% endif %}
+    {% if parsed.warnings %}<div class="alert alert-warning small">{% for w in parsed.warnings %}<div>⚠ {{ w }}</div>{% endfor %}</div>{% endif %}
+    {% for item in parsed.questions %}
+    <div class="border rounded-3 p-3 mb-3">
+      <div class="small mb-2"><strong>第 {{ loop.index }} 题</strong> · {{ item.question_type }} · {{ item.difficulty }} · 来源：{{ item.source_name }} <span class="badge bg-secondary ms-2">{{ item.source_type }}</span></div>
+      <div class="q-stem">{{ item.content|safe }}</div>
+      {% if item.options %}
+      <div class="q-options mt-2">
+        {% if item.options is mapping %}
+        {% for k, v in item.options.items() %}<div class="small bg-light p-1 rounded"><strong>{{ k }}．</strong>{{ v|safe }}</div>{% endfor %}
+        {% else %}
+        {% for v in item.options %}<div class="small bg-light p-1 rounded">{{ v|safe }}</div>{% endfor %}
+        {% endif %}
+      </div>
+      {% endif %}
+      <div class="answer-panel small mt-2"><strong>答案：</strong>{{ item.answer|safe if item.answer else '（未提取到 → 入库将标记缺答案）' }}</div>
+      <div class="analysis-panel small mt-2"><strong>解析：</strong>{{ item.analysis|safe if item.analysis else '（未提取到 → 入库将标记缺解析）' }}</div>
+      {% if item.knowledge_keywords %}<div class="small text-muted mt-1">识别知识点关键词：{{ item.knowledge_keywords|join('、') }}</div>{% endif %}
+      {% if item.answer_images %}<div class="small text-muted mt-1">来源答案图片链接 {{ item.answer_images|length }} 张（入库时自动嵌入参考答案区并转存）</div>{% endif %}
+    </div>
+    {% else %}
+    <p class="text-muted">未解析到题目。若是动态渲染页面或反爬挑战页，请先在浏览器正常打开并“另存为网页，仅HTML”后上传本地文件，或在数据源中调整 CSS 选择器后重新测试。</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

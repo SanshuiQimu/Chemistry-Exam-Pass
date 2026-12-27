@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}试卷中心{% endblock %}
+{% block content %}
+<div class="chem-card">
+  <div class="chem-card-header">
+    <div>
+      <h4 class="mb-1 fw-bold">📄 试卷中心</h4>
+      <p class="small text-muted mb-0">支持在线答题、A4 打印预览、三版本 PDF 与 Word 导出；公开试卷对所有已激活设备可见。</p>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+      <a class="btn btn-chem-primary" href="{{ url_for('papers.smart_paper') }}">⚡ 智能组卷</a>
+      <a class="btn btn-outline-primary" href="{{ url_for('papers.paper_builder') }}">✋ 手动组卷</a>
+    </div>
+  </div>
+  <div class="chem-card-body">
+    <div class="d-flex flex-wrap justify-content-between gap-3 mb-3">
+      <ul class="nav nav-pills">
+        <li class="nav-item"><a class="nav-link {{ 'active' if tab == 'public' }}" href="{{ url_for('papers.paper_list', tab='public') }}">公开试卷库</a></li>
+        <li class="nav-item"><a class="nav-link {{ 'active' if tab == 'mine' }}" href="{{ url_for('papers.paper_list', tab='mine') }}">我的组卷</a></li>
+      </ul>
+      <form method="get" class="d-flex gap-2">
+        <input type="hidden" name="tab" value="{{ tab }}">
+        <select class="form-select form-select-sm" name="grade" onchange="this.form.submit()">
+          <option value="">全部年级</option>{% for g in ['高一','高二','高三'] %}<option value="{{ g }}" {{ 'selected' if grade == g }}>{{ g }}</option>{% endfor %}
+        </select>
+        <select class="form-select form-select-sm" name="mode" onchange="this.form.submit()">
+          <option value="">全部方式</option><option value="smart" {{ 'selected' if mode == 'smart' }}>智能组卷</option><option value="manual" {{ 'selected' if mode == 'manual' }}>手动组卷</option>
+        </select>
+      </form>
+    </div>
+    <div class="row g-3">
+      {% for p in papers %}
+      <div class="col-md-6 col-xl-4">
+        <div class="border rounded-4 p-3 h-100 bg-white d-flex flex-column">
+          <div class="d-flex justify-content-between align-items-start mb-2">
+            <span class="badge {{ 'bg-success-subtle text-success' if p.status == 'published' else 'bg-secondary-subtle text-secondary' }}">{{ '已公开' if p.status == 'published' and p.is_public else '私有草稿' }}</span>
+            <span class="small text-muted">{{ '智能' if p.mode == 'smart' else '手动' }} · {{ p.grade }}</span>
+          </div>
+          <h6 class="fw-bold fs-6 mb-2"><a class="text-dark" href="{{ url_for('papers.paper_detail', pid=p.id) }}">{{ p.title }}</a></h6>
+          <div class="small text-muted mb-2">{{ p.exam_type }} · {{ p.questions|length }} 题 · 总分 {{ '%g'|format(p.total_score) }} 分 · 建议 {{ p.duration_minutes }} 分钟</div>
+          <div class="small text-muted mb-3">创建人：{{ p.owner.display_name if p.owner else '系统' }}</div>
+          <div class="mt-auto d-flex flex-wrap gap-1">
+            <a class="btn btn-sm btn-outline-primary" href="{{ url_for('papers.paper_detail', pid=p.id) }}">试卷详情</a>
+            <a class="btn btn-sm btn-chem-primary" href="{{ url_for('papers.paper_answer', pid=p.id) }}">在线答题</a>
+            <a class="btn btn-sm btn-outline-danger" href="{{ url_for('papers.paper_export', pid=p.id, fmt='pdf', version='student') }}">导出PDF</a>
+          </div>
+        </div>
+      </div>
+      {% else %}
+      <div class="col-12 text-center py-5 text-muted">
+        <p>当前分类下还没有试卷。</p>
+        <a class="btn btn-chem-primary btn-sm" href="{{ url_for('papers.smart_paper') }}">去智能组卷</a>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,27 @@
+[
+  {
+    "content": "下列关于钠及其化合物说法正确的是（　　）<br>A. 钠在空气中燃烧生成 Na₂O<br>B. 过氧化钠可用作呼吸面具供氧剂<br>C. 碳酸钠俗称小苏打<br>D. 钠投入水中浮在水面是因为钠的熔点低",
+    "question_type": "单项选择题",
+    "options": {"A": "钠在空气中燃烧生成 Na₂O", "B": "过氧化钠可用作呼吸面具供氧剂", "C": "碳酸钠俗称小苏打", "D": "钠投入水中浮在水面是因为钠的熔点低"},
+    "correct_answer": "B",
+    "analysis": "A 错：钠燃烧主要生成淡黄色 Na₂O₂，常温接触氧气才主要生成 Na₂O。B 对：2Na₂O₂+2CO₂=2Na₂CO₃+O₂。C 错：碳酸钠俗称纯碱/苏打，小苏打是 NaHCO₃。D 错：浮在水面是因为钠密度小于水，与熔点低无关。",
+    "grade": "高一",
+    "difficulty": "基础",
+    "score": 3,
+    "source_type": "专题训练",
+    "source_name": "示例 JSON 导入素材（原创）",
+    "knowledge_names": ["金属及其化合物"]
+  },
+  {
+    "content": "写出实验室用二氧化锰与浓盐酸加热制取氯气的离子方程式：________。",
+    "question_type": "填空题",
+    "correct_answer": "MnO₂ + 4H⁺ + 2Cl⁻ $\\xrightarrow{\\Delta}$ Mn²⁺ + Cl₂↑ + 2H₂O",
+    "analysis": "浓盐酸在反应中既表现还原性又表现酸性；浓盐酸拆写为 H⁺ 与 Cl⁻，MnO₂ 为氧化物保留化学式，条件为加热 Δ。",
+    "grade": "高一",
+    "difficulty": "中等",
+    "score": 4,
+    "source_type": "专题训练",
+    "source_name": "示例 JSON 导入素材（原创）",
+    "knowledge_names": ["离子反应", "非金属及其化合物"]
+  }
+]

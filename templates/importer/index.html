@@ -1,0 +1,163 @@
+{% extends "base.html" %}
+{% block title %}题库导入与管理{% endblock %}
+{% block content %}
+<div class="chem-card">
+  <div class="chem-card-header" style="background:linear-gradient(90deg,#eff6ff,#fff)">
+    <div>
+      <h4 class="mb-1 fw-bold">📥 题库数据采集与导入中心（我的题库）</h4>
+      <p class="small text-muted mb-0">支持 HTML、PDF、Word(.docx)、图片（OCR/原图）、OCR 文本、自定义 JSON、Excel 批量导入。所有导入内容一律先进入<strong>待审核区</strong>，审核通过后才公开。</p>
+    </div>
+    <div class="small text-muted text-end">文件存储：<strong>{{ 'S3 兼容对象存储' if s3_on else '本地 uploads 目录' }}</strong>{% if serverless %}<div class="badge bg-warning text-dark">Serverless 单步推进模式</div>{% endif %}</div>
+  </div>
+  <div class="chem-card-body">
+    <ul class="nav nav-pills mb-4 flex-wrap gap-2">
+      <li class="nav-item"><a class="nav-link {{ 'active' if tab == 'file' }}" href="{{ url_for('importer.import_center', tab='file') }}">📄 文件 / 文本 / JSON / Excel 导入</a></li>
+      {% if current_user.is_admin %}
+      <li class="nav-item"><a class="nav-link {{ 'active' if tab == 'url' }}" href="{{ url_for('importer.import_center', tab='url') }}">🌐 在线 URL 采集任务（管理员）</a></li>
+      {% endif %}
+      <li class="nav-item"><a class="nav-link {{ 'active' if tab == 'tasks' }}" href="{{ url_for('importer.import_center', tab='tasks') }}">📋 采集与导入任务列表</a></li>
+    </ul>
+
+    {% if tab == 'file' %}
+    <form method="post" action="{{ url_for('importer.upload_import') }}" enctype="multipart/form-data" class="row g-4">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="col-lg-7">
+        <h5 class="fw-bold mb-2">1. 上传文件（可多选）</h5>
+        <input type="file" name="files" class="form-control mb-2" multiple accept=".html,.htm,.pdf,.docx,.png,.jpg,.jpeg,.webp,.gif,.json,.xlsx,.xlsm,.txt,.md">
+        <div class="form-text mb-3">支持 .html / .pdf / .docx / 图片 / .json / .xlsx / .txt。旧版 .doc 请先在 Word 中另存为 .docx；单文件上限 45MB（单次总量 50MB）。</div>
+        <h6 class="fw-bold">2. 或直接粘贴文本 / OCR 识别结果 / HTML / JSON</h6>
+        <textarea name="pasted_text" rows="7" class="form-control mb-2" placeholder="粘贴按题号分隔的题目文本（自动识别 1. / 1、 题号，A．选项，答案：、解析：分块），或粘贴 JSON 对象数组…"></textarea>
+        <label class="form-label small">粘贴内容类型</label>
+        <select class="form-select form-select-sm mb-3" name="pasted_kind"><option value="text">纯文本 / OCR 文本（自动按题切块）</option><option value="html">HTML 代码（按所选适配器解析）</option><option value="json">JSON 数据</option></select>
+
+        <div class="p-3 rounded-3 bg-light border small">
+          <div class="fw-bold mb-1">解析规则与授权承诺</div>
+          <ul class="mb-2 ps-3 text-secondary">
+            <li>题目题干写入 <code>questions</code>，参考答案写入 <code>answers</code>，详细解析写入 <code>analyses</code>，互不混写。</li>
+            <li>缺答案自动标记 <code>missing_answer</code>，缺解析自动标记 <code>missing_analysis</code>。</li>
+            <li>重复内容按题干+选项哈希自动识别去重（已审核/非驳回题目中查重）。</li>
+            <li>图片无 OCR 配置时会保留原图生成“图片试题”草稿进审核，不会静默丢失图片。</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="col-lg-5">
+        <h5 class="fw-bold mb-2">3. 默认填充与解析选项</h5>
+        <div class="row g-2 mb-3">
+          <div class="col-6"><label class="form-label small mb-1">默认年级</label><select class="form-select form-select-sm" name="default_grade"><option value="">从内容识别</option>{% for g in grades %}<option value="{{ g }}">{{ g }}</option>{% endfor %}</select></div>
+          <div class="col-6"><label class="form-label small mb-1">默认题型</label><select class="form-select form-select-sm" name="default_question_type"><option value="">从内容识别</option>{% for t in types %}<option value="{{ t }}">{{ t }}</option>{% endfor %}</select></div>
+          <div class="col-6"><label class="form-label small mb-1">默认难度</label><select class="form-select form-select-sm" name="default_difficulty"><option value="">自动识别</option>{% for d in difficulties %}<option value="{{ d }}">{{ d }}</option>{% endfor %}</select></div>
+          <div class="col-6"><label class="form-label small mb-1">默认来源类型</label><select class="form-select form-select-sm" name="default_source_type"><option value="">自动识别</option>{% for s in source_types %}<option value="{{ s }}" {{ 'selected' if s == '自主原创题' }}>{{ s }}</option>{% endfor %}</select></div>
+          <div class="col-6"><label class="form-label small mb-1">来源年份</label><input class="form-control form-control-sm" name="default_year" placeholder="如 2025"></div>
+          <div class="col-6"><label class="form-label small mb-1">来源地区</label><input class="form-control form-control-sm" name="default_region" placeholder="如 浙江"></div>
+          <div class="col-12"><label class="form-label small mb-1">来源名称</label><input class="form-control form-control-sm" name="source_name" value="用户本地导入"></div>
+          <div class="col-12"><label class="form-label small mb-1">网页/文本适配器</label>
+            <select class="form-select form-select-sm" name="adapter">
+              <option value="generic">通用适配器（generic）</option>
+              <option value="zujuan">组卷网适配器（已移植附件选择器，化学前缀 gzhx）</option>
+              <option value="zxxk">学科网适配器</option>
+            </select>
+          </div>
+          <div class="col-12"><label class="form-label small mb-1">自定义 JSON 字段映射（可选，源字段名 → 标准字段）</label>
+            <input class="form-control form-control-sm font-monospace" name="json_mapping" placeholder='例如 {"stem":"content","type":"question_type","ans":"answer","exp":"analysis"}'>
+          </div>
+          <div class="col-12"><label class="form-label small mb-1">授权状态声明</label>
+            <select class="form-select form-select-sm" name="authorization_status"><option value="待审核确认">待审核确认</option><option value="本人原创">本人原创</option><option value="已获授权">已获授权</option><option value="开放许可">开放许可（如 CC 协议）</option></select>
+          </div>
+          <div class="col-12 form-check small ms-2">
+            <input class="form-check-input" type="checkbox" name="localize_images" value="1" id="locImg" checked>
+            <label class="form-check-label" for="locImg">尝试将 HTML 内引用的图片转存到本地/S3（防止防盗链失效）</label>
+          </div>
+        </div>
+
+        <div class="d-grid gap-2 mt-3">
+          <button type="submit" class="btn btn-chem-primary btn-lg">上传解析并进入待审核流程</button>
+          <div class="d-flex gap-2 justify-content-between">
+            <a class="btn btn-sm btn-outline-success" href="{{ url_for('importer.download_excel_template') }}">下载 Excel 导入模板</a>
+            <a class="btn btn-sm btn-outline-success" href="{{ url_for('importer.download_json_sample') }}">下载 JSON 示例</a>
+          </div>
+        </div>
+      </div>
+    </form>
+
+    {% elif tab == 'url' %}
+    <div class="alert alert-warning small">
+      <strong>合规与反爬边界说明（基于附件爬虫实测结论）：</strong><br>
+      1. 附件 <code>zujuan-main</code> 实际为<strong>组卷网初高中数学</strong> Node.js/Playwright 工具（学科前缀 gzsx），本平台已将 CSS 选择器与 URL 构造机制改写为纯 Python 并默认化学前缀 <code>gzhx</code>；数学题型码不硬套给化学，需在数据源配置 <code>type_codes</code> 中确认后填入。<br>
+      2. 实测对组卷网普通 requests 请求会返回 <code>body onload="check()"</code> 的 JS 安全校验挑战页，不含题目。平台<strong>不编写绕过验证码、JS 安全校验、登录、会员每日额度的代码</strong>；遇到挑战页会如实报错并建议“在本人账号正常访问后保存本地 HTML 导入”。<br>
+      3. 请确保你对所采集内容拥有合法访问或导入权限，遵守目标站服务条款与 robots.txt。系统默认最小间隔 5 秒（组卷网种子源默认 8 秒），遇到 401/403 立即停止、遇到 429 自动暂停。
+    </div>
+    <form method="post" action="{{ url_for('importer.url_task_create') }}" class="row g-3">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="col-lg-7">
+        <label class="form-label fw-semibold">页面 URL（每行一个，支持公开试卷详情页或知识点列表页）</label>
+        <textarea class="form-control font-monospace" name="urls" rows="6" placeholder="https://zujuan.xkw.com/...  若已登录保存的公开页面链接，或通用开放教育资源试题页 URL"></textarea>
+        <div class="small text-muted my-2">—— 或者使用组卷网知识点 ID 自动构造化学列表页 ——</div>
+        <div class="row g-2 mb-3">
+          <div class="col-md-4"><input class="form-control form-control-sm" name="knowledge_id" placeholder="知识点ID，如 zsd28279 或数字ID"></div>
+          <div class="col-md-2"><input class="form-control form-control-sm" name="pages" type="number" min="1" max="10" value="1" title="页数"></div>
+          <div class="col-md-2"><input class="form-control form-control-sm" name="subject_code" value="gzhx" title="学科前缀"></div>
+          <div class="col-md-4"><input class="form-control form-control-sm" name="type_code" placeholder="化学题型码（须自行核实配置，勿用数学码）"></div>
+          <div class="col-md-4"><input class="form-control form-control-sm" name="difficulty_code" placeholder="难度码（选填）"></div>
+          <div class="col-md-4"><input class="form-control form-control-sm" name="list_year" placeholder="年份（选填）"></div>
+          <div class="col-md-4"><select class="form-select form-select-sm" name="order"><option value="o2">最新排序 o2</option><option value="o1">最热排序 o1</option><option value="o0">综合排序 o0</option></select></div>
+        </div>
+        <label class="form-label fw-semibold">允许抓取的域名白名单（防越界跳转，逗号分隔）</label>
+        <input class="form-control form-control-sm mb-3" name="allowed_domains" placeholder="如 zujuan.xkw.com（留空默认仅允许所选数据源主机）">
+      </div>
+      <div class="col-lg-5">
+        <div class="mb-2"><label class="form-label fw-semibold small mb-1">绑定数据源（决定解析适配器与 CSS 选择器）</label>
+          <select class="form-select form-select-sm" name="source_id">{% for s in sources if s.status == 'active' %}<option value="{{ s.id }}">{{ s.name }}（适配器 {{ s.adapter }}，间隔 ≥{{ s.min_interval_seconds }}s）</option>{% endfor %}</select>
+        </div>
+        <div class="row g-2 mb-2">
+          <div class="col-6"><label class="form-label small mb-1">采集方式</label><select class="form-select form-select-sm" name="fetch_method"><option value="http">HTTP 普通请求</option><option value="browser_local">本地浏览器 Playwright（需本机开启）</option></select></div>
+          <div class="col-6"><label class="form-label small mb-1">任务名称（选填）</label><input class="form-control form-control-sm" name="task_name"></div>
+          <div class="col-6"><label class="form-label small mb-1">访问间隔（秒，≥5）</label><input class="form-control form-control-sm" type="number" name="interval_seconds" value="10" min="5"></div>
+          <div class="col-6"><label class="form-label small mb-1">单页最大题数</label><input class="form-control form-control-sm" type="number" name="per_page_question_limit" value="20" min="1" max="50"></div>
+          <div class="col-6"><label class="form-label small mb-1">默认年级</label><select class="form-select form-select-sm" name="default_grade"><option value="高三">高三</option><option value="高二">高二</option><option value="高一">高一</option></select></div>
+          <div class="col-6"><label class="form-label small mb-1">默认来源类型</label><select class="form-select form-select-sm" name="default_source_type">{% for s in source_types %}<option value="{{ s }}" {{ 'selected' if s == '模拟考试' }}>{{ s }}</option>{% endfor %}</select></div>
+        </div>
+        <div class="form-check small mb-2"><input class="form-check-input" type="checkbox" name="localize_images" value="1" id="urlLoc" checked><label class="form-check-label" for="urlLoc">将题目图片转存至本地/S3</label></div>
+        <div class="form-check small mb-3"><input class="form-check-input" type="checkbox" name="rights_confirmed" value="1" id="rightsChk" required><label class="form-check-label fw-semibold text-danger" for="rightsChk">我确认对目标内容拥有访问或导入权限，并遵守来源平台条款与 robots.txt</label></div>
+        <div class="d-grid gap-2">
+          <button type="submit" class="btn btn-chem-primary" name="auto_start" value="1">创建并立即启动采集任务</button>
+          <button type="submit" class="btn btn-outline-primary" name="auto_start" value="0">仅创建任务（稍后手动启动）</button>
+        </div>
+      </div>
+    </form>
+
+    {% else %}
+    {% set has_running = tasks|selectattr('status','equalto','running')|list|length > 0 %}
+    {% if has_running %}<div id="tasks-autorefresh" class="alert alert-info small py-2">有任务正在运行，本页每 8 秒自动刷新进度（也可进入任务详情页查看实时进度）。</div>{% endif %}
+    <div class="d-flex flex-wrap justify-content-between gap-2 mb-3">
+      <form method="get" class="d-flex gap-2">
+        <input type="hidden" name="tab" value="tasks">
+        <select class="form-select form-select-sm" name="status" onchange="this.form.submit()">
+          <option value="">全部状态</option>
+          {% for s, label in [('pending','待启动'),('running','运行中'),('paused','已暂停'),('completed','已完成'),('failed','失败'),('cancelled','已取消')] %}<option value="{{ s }}" {{ 'selected' if status_filter == s }}>{{ label }}</option>{% endfor %}
+        </select>
+      </form>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-hover align-middle small">
+        <thead class="table-light"><tr><th>任务</th><th>类型</th><th>状态</th><th>进度</th><th>成功 / 去重 / 失败</th><th>创建时间</th><th>操作</th></tr></thead>
+        <tbody>
+          {% for t in tasks %}
+          <tr>
+            <td><strong class="text-primary">#{{ t.id }}</strong> {{ t.name[:40] }}<div class="text-muted font-monospace" style="font-size:.72rem">{{ t.task_no }}</div></td>
+            <td>{{ 'URL采集' if t.task_type == 'url' else '文件/文本导入' }}</td>
+            <td><span class="badge {{ 'bg-success' if t.status == 'completed' else ('bg-primary' if t.status == 'running' else ('bg-warning text-dark' if t.status == 'paused' else 'bg-secondary')) }}">{{ t.status }}</span></td>
+            <td style="min-width:130px"><div class="progress" style="height:18px"><div class="progress-bar" style="width:{{ (t.processed_count / t.total_count * 100) if t.total_count else 0 }}%">{{ t.processed_count }}/{{ t.total_count }}</div></div></td>
+            <td><span class="text-success">{{ t.success_count }}</span> / <span class="text-muted">{{ t.duplicate_count }}</span> / <span class="text-danger">{{ t.failed_count }}</span></td>
+            <td>{{ t.created_at.strftime('%m-%d %H:%M') if t.created_at else '' }}</td>
+            <td><a class="btn btn-sm btn-outline-primary" href="{{ url_for('importer.task_detail', tid=t.id) }}">详情与控制</a></td>
+          </tr>
+          {% else %}<tr><td colspan="7" class="text-center text-muted py-4">暂无导入任务。</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if pagination.pages > 1 %}<nav class="d-flex justify-content-center"><ul class="pagination pagination-sm">{% for p in range(1, pagination.pages+1) %}<li class="page-item {{ 'active' if p == pagination.page }}"><a class="page-link" href="{{ url_for('importer.import_center', tab='tasks', page=p, status=status_filter) }}">{{ p }}</a></li>{% endfor %}</ul></nav>{% endif %}
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% import "macros.html" as m with context %}
+{% block title %}{{ kp.name }} - 知识点库{% endblock %}
+{% block content %}
+<div class="row g-4">
+  <div class="col-lg-8">
+    <div class="chem-card">
+      <div class="chem-card-header" style="background:#eff6ff">
+        <div>
+          {% if parent %}<a class="small me-2" href="{{ url_for('knowledge.knowledge_detail', kid=parent.id) }}">{{ parent.name }} /</a>{% endif %}
+          <span class="fs-4 fw-bold text-primary">{{ kp.name }}</span>
+          <span class="badge badge-soft-blue ms-2">{{ kp.module }}</span>
+          <span class="badge badge-soft-gray">{{ kp.grade }}</span>
+        </div>
+        {% if current_user.is_admin %}<a class="btn btn-sm btn-outline-primary" href="{{ url_for('admin.knowledge_edit', kid=kp.id) }}">编辑资料</a>{% endif %}
+      </div>
+      <div class="chem-card-body">
+        <h6 class="fw-bold text-dark">知识点介绍</h6>
+        <p>{{ kp.description or '暂无介绍' }}</p>
+        {% if kp.core_concepts %}<h6 class="fw-bold text-dark mt-3">核心概念</h6><div class="formula-box">{{ kp.core_concepts }}</div>{% endif %}
+        {% if kp.formulas %}<h6 class="fw-bold text-dark mt-3">重点公式</h6><div class="formula-box">{{ kp.formulas|safe }}</div>{% endif %}
+        {% if kp.equations %}<h6 class="fw-bold text-dark mt-3">相关化学方程式 / 离子方程式</h6><div class="formula-box" style="white-space:pre-line">{{ kp.equations|safe }}</div>{% endif %}
+        {% if kp.exam_points %}<h6 class="fw-bold text-dark mt-3">常见考点</h6><p>{{ kp.exam_points }}</p>{% endif %}
+        {% if kp.common_mistakes %}<h6 class="fw-bold text-danger mt-3">⚠️ 易错点提醒</h6><div class="p-3 rounded-3" style="background:#fff7ed;border:1px solid #fed7aa">{{ kp.common_mistakes }}</div>{% endif %}
+      </div>
+    </div>
+
+    {% if children %}
+    <div class="chem-card">
+      <div class="chem-card-header"><h6 class="mb-0 fw-bold">下级细分知识点</h6></div>
+      <div class="chem-card-body d-flex flex-wrap gap-2">
+        {% for ch in children %}<a class="btn btn-outline-primary btn-sm" href="{{ url_for('knowledge.knowledge_detail', kid=ch.id) }}">{{ ch.name }}（{{ ch.question_count }}）</a>{% endfor %}
+      </div>
+    </div>
+    {% endif %}
+
+    <div class="chem-card">
+      <div class="chem-card-header">
+        <h5 class="mb-0 fw-bold">📚 关联试题</h5>
+        <form method="get" class="d-flex flex-wrap gap-2 align-items-center">
+          {% if not include_children %}<input type="hidden" name="include_children" value="0">{% endif %}
+          <div class="form-check form-switch me-2">
+            <input class="form-check-input" type="checkbox" name="include_children" value="1" id="swChild" {{ 'checked' if include_children }} onchange="this.form.submit()">
+            <label class="form-check-label small" for="swChild">包含下级知识点</label>
+          </div>
+          <select class="form-select form-select-sm w-auto" name="question_type" onchange="this.form.submit()">
+            <option value="">全部题型</option>{% for t in types %}<option value="{{ t }}" {{ 'selected' if request.args.get('question_type') == t }}>{{ t }}</option>{% endfor %}
+          </select>
+          <select class="form-select form-select-sm w-auto" name="difficulty" onchange="this.form.submit()">
+            <option value="">全部难度</option>{% for d in difficulties %}<option value="{{ d }}" {{ 'selected' if request.args.get('difficulty') == d }}>{{ d }}</option>{% endfor %}
+          </select>
+        </form>
+      </div>
+      <div class="chem-card-body">
+        <p class="small text-muted">共筛选出 {{ pagination.total }} 道已审核公开试题</p>
+        {% for q in questions %}{{ m.q_card(q, fav_ids) }}{% else %}<p class="text-muted text-center py-4">暂无关联的已审核试题。</p>{% endfor %}
+        {{ m.pager(pagination) }}
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="chem-card sticky-sidebar">
+      <div class="chem-card-header"><h6 class="mb-0 fw-bold">快速操作</h6></div>
+      <div class="chem-card-body d-flex flex-wrap gap-2">
+        <a class="btn btn-chem-primary btn-sm" href="{{ url_for('questions.question_list', kp=kp.id) }}">在试题中心按此知识点筛选</a>
+        <a class="btn btn-outline-primary btn-sm" href="{{ url_for('knowledge.knowledge_index') }}">返回知识点总览</a>
+        {% for s in siblings %}<a class="kp-chip" href="{{ url_for('knowledge.knowledge_detail', kid=s.id) }}">{{ s.name }}</a>{% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

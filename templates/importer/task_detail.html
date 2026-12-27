@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}任务 #{{ task.id }} - 导入控制{% endblock %}
+{% block content %}
+<div id="task-detail-root" data-task-id="{{ task.id }}" data-serverless="{{ '1' if serverless else '0' }}" data-autorun="{{ '1' if serverless and task.status == 'running' and not running_bg else '0' }}">
+  <div class="chem-card">
+    <div class="chem-card-body">
+      <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+        <div>
+          <a class="small" href="{{ url_for('importer.import_center', tab='tasks') }}">← 返回任务列表</a>
+          <h4 class="fw-bold mt-1 mb-1">任务 #{{ task.id }}：{{ task.name }}</h4>
+          <div class="small text-muted">任务编号 {{ task.task_no }} · 类型 {{ task.task_type }} · 方式 {{ task.fetch_method }} · 状态 <strong id="task-status-text">{{ task.status }}</strong> · {{ '后台线程运行中' if running_bg else '后台线程未运行' }}</div>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+          <button type="button" class="btn btn-sm btn-success" data-task-action="start">▶ 开始 / 继续运行</button>
+          <button type="button" class="btn btn-sm btn-outline-warning" data-task-action="pause">⏸ 暂停任务</button>
+          <button type="button" class="btn btn-sm btn-warning" data-task-action="resume">恢复运行</button>
+          <button type="button" class="btn btn-sm btn-danger" data-task-action="cancel" onclick="return confirm('确定取消整个任务吗？已入库为待审核的题不会自动删除。')">⏹ 取消任务</button>
+          <button type="button" class="btn btn-sm btn-outline-primary" data-task-action="retry">🔄 失败重试</button>
+          <button type="button" class="btn btn-sm btn-outline-secondary" data-task-action="step">单步执行 1 条</button>
+          <button type="button" id="btn-manual-step-loop" class="btn btn-sm btn-primary">连续单步推进至完成</button>
+        </div>
+      </div>
+
+      <div class="progress mb-2" style="height:24px">
+        <div id="task-progress-bar" class="progress-bar progress-bar-striped progress-bar-animated" style="width:{{ td.percent }}%">{{ td.percent }}%</div>
+      </div>
+      <div class="small text-muted mb-3" id="task-current-item">{{ task.current_item }}</div>
+
+      <div class="row g-2 text-center">
+        <div class="col-6 col-md"><div class="p-3 bg-light rounded-3"><div class="fs-4 fw-bold" id="task-count-total">{{ td.total }}</div><div class="small text-muted">总条目</div></div></div>
+        <div class="col-6 col-md"><div class="p-3 bg-light rounded-3"><div class="fs-4 fw-bold text-primary" id="task-count-processed">{{ td.processed }}</div><div class="small text-muted">已处理</div></div></div>
+        <div class="col-6 col-md"><div class="p-3 bg-success-subtle rounded-3"><div class="fs-4 fw-bold text-success" id="task-count-success">{{ td.success }}</div><div class="small text-muted">成功入库题数</div></div></div>
+        <div class="col-6 col-md"><div class="p-3 bg-secondary-subtle rounded-3"><div class="fs-4 fw-bold text-secondary" id="task-count-duplicates">{{ td.duplicates }}</div><div class="small text-muted">重复跳过题数</div></div></div>
+        <div class="col-6 col-md"><div class="p-3 bg-danger-subtle rounded-3"><div class="fs-4 fw-bold text-danger" id="task-count-failed">{{ td.failed }}</div><div class="small text-muted">失败条目数</div></div></div>
+      </div>
+
+      <details class="mt-3" {% if task.error_log %}open{% endif %}>
+        <summary class="fw-bold small text-danger">错误日志（点击查看最近记录）</summary>
+        <pre id="task-error-log" class="bg-dark text-light p-3 rounded-3 small mt-2 mb-0" style="max-height:240px;overflow:auto;white-space:pre-wrap">{{ task.error_log or '（暂无错误日志）' }}</pre>
+      </details>
+    </div>
+  </div>
+
+  <div class="chem-card">
+    <div class="chem-card-header">
+      <h6 class="mb-0 fw-bold">任务条目明细</h6>
+      <div class="btn-group btn-group-sm">
+        {% for s, label in [('', '全部'),('pending','待处理'),('success','成功'),('duplicate','重复'),('failed','失败')] %}
+        <a class="btn {{ 'btn-primary' if status_filter == s else 'btn-outline-primary' }}" href="{{ url_for('importer.task_detail', tid=task.id, item_status=s) }}">{{ label }}</a>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="chem-card-body">
+      <div class="table-responsive">
+        <table class="table table-sm align-middle small">
+          <thead class="table-light"><tr><th>#</th><th>内容摘要 / URL</th><th>状态</th><th>入库题号 / 说明</th><th>重试</th><th>操作</th></tr></thead>
+          <tbody>
+            {% for it in items %}
+            <tr>
+              <td>{{ it.sequence }}</td>
+              <td style="max-width:320px"><div class="text-truncate" title="{{ it.label }}">{{ it.label }}</div></td>
+              <td><span class="badge {{ 'bg-success' if it.status == 'success' else ('bg-danger' if it.status == 'failed' else ('bg-secondary' if it.status == 'duplicate' else 'bg-light text-dark')) }}">{{ it.status }}</span></td>
+              <td><span class="text-primary">{{ it.result_question_id }}</span> <span class="text-muted">{{ it.error_message[:90] }}</span></td>
+              <td>{{ it.retry_count }}</td>
+              <td>
+                {% if it.result_question_id %}<a class="btn btn-xs btn-sm btn-outline-success py-0" href="{{ url_for('questions.question_detail', qcode=it.result_question_id) }}">看题</a>{% endif %}
+                {% if it.status == 'failed' %}<form method="post" action="{{ url_for('importer.retry_single_item', tid=task.id, iid=it.id) }}" class="d-inline"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-xs btn-sm btn-outline-warning py-0">重试本条</button></form>{% endif %}
+              </td>
+            </tr>
+            {% else %}<tr><td colspan="6" class="text-center text-muted py-4">该状态下暂无条目。</td></tr>{% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if pagination.pages > 1 %}<nav class="d-flex justify-content-center"><ul class="pagination pagination-sm">{% for p in range(1, pagination.pages+1) %}<li class="page-item {{ 'active' if p == pagination.page }}"><a class="page-link" href="{{ url_for('importer.task_detail', tid=task.id, page=p, item_status=status_filter) }}">{{ p }}</a></li>{% endfor %}</ul></nav>{% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

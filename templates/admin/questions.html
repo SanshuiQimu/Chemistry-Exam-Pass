@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}题库数据管理{% endblock %}
+{% block content %}
+{% include "admin/_nav.html" %}
+<div class="chem-card">
+  <div class="chem-card-header">
+    <h5 class="mb-0 fw-bold">题库数据管理（含未审核/已驳回/归档题）</h5>
+    <a class="btn btn-sm btn-chem-primary" href="{{ url_for('admin.question_edit') }}">＋ 手动录入新题</a>
+  </div>
+  <div class="chem-card-body">
+    <form method="get" class="d-flex flex-wrap gap-2 mb-3">
+      <input class="form-control form-control-sm" style="max-width:320px" name="q" value="{{ kw }}" placeholder="按题干关键词或 QWC 编号搜索">
+      <select class="form-select form-select-sm w-auto" name="status">
+        {% for s, l in [('', '全部审核状态'),('pending','待审核'),('approved','已公开'),('rejected','已驳回'),('archived','已归档')] %}<option value="{{ s }}" {{ 'selected' if status == s }}>{{ l }}</option>{% endfor %}
+      </select>
+      <button class="btn btn-sm btn-primary" type="submit">筛选</button>
+    </form>
+    <div class="table-responsive">
+      <table class="table table-sm align-middle small">
+        <thead class="table-light"><tr><th>题号</th><th>题干摘要</th><th>题型 / 难度</th><th>来源</th><th>状态</th><th>操作</th></tr></thead>
+        <tbody>
+          {% for q in questions %}
+          <tr>
+            <td class="font-monospace text-primary text-nowrap">{{ q.question_id }}</td>
+            <td style="min-width:260px">{{ q.plain_text[:60] }}</td>
+            <td class="text-nowrap">{{ q.question_type }} / {{ q.difficulty }}</td>
+            <td class="small">{{ q.source_type }}<br><span class="text-muted">{{ q.source_name[:20] }}</span></td>
+            <td><span class="badge {{ 'bg-success' if q.audit_status == 'approved' else ('bg-warning text-dark' if q.audit_status == 'pending' else 'bg-secondary') }}">{{ q.audit_status }}</span></td>
+            <td class="text-nowrap">
+              <a class="btn btn-xs btn-sm btn-outline-primary py-0" href="{{ url_for('admin.question_edit', qid=q.id) }}">编辑</a>
+              <a class="btn btn-xs btn-sm btn-outline-warning py-0" href="{{ url_for('admin.audit_detail', qid=q.id) }}">审核</a>
+              <a class="btn btn-xs btn-sm btn-outline-secondary py-0" href="{{ url_for('admin.question_preview', qid=q.id) }}" target="_blank">预览</a>
+              <form method="post" action="{{ url_for('admin.question_delete', qid=q.id) }}" class="d-inline" onsubmit="return confirm('删除后公开题库不再显示；若已被试卷引用将转为归档。确认操作？')"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-xs btn-sm btn-outline-danger py-0">删除/归档</button></form>
+            </td>
+          </tr>
+          {% else %}<tr><td colspan="6" class="text-center text-muted py-4">无匹配记录</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if pagination.pages > 1 %}<nav class="d-flex justify-content-center"><ul class="pagination pagination-sm">{% for p in range(1, pagination.pages+1) %}<li class="page-item {{ 'active' if p == pagination.page }}"><a class="page-link" href="{{ url_for('admin.question_manage', page=p, status=status, q=kw) }}">{{ p }}</a></li>{% endfor %}</ul></nav>{% endif %}
+  </div>
+</div>
+{% endblock %}

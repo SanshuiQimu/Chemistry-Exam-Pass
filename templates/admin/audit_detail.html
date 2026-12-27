@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% import "macros.html" as m with context %}
+{% block title %}审核 {{ q.question_id }}{% endblock %}
+{% block content %}
+{% include "admin/_nav.html" %}
+<div class="row g-4">
+  <div class="col-lg-8">
+    <div class="chem-card">
+      <div class="chem-card-header">
+        <div><span class="fs-5 fw-bold text-primary font-monospace">{{ q.question_id }}</span> <span class="badge bg-light text-dark">当前状态：{{ q.audit_status }}</span></div>
+        <a class="btn btn-sm btn-outline-secondary" target="_blank" href="{{ url_for('admin.question_preview', qid=q.id) }}">新窗口看前台效果</a>
+      </div>
+      <div class="chem-card-body">
+        <form method="post" id="auditEditForm">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          {{ m.q_form_fields(q, top_kps, children_map, types, grades, difficulties, source_types) }}
+          <h6 class="fw-bold mt-4 mb-2 text-primary">审核专项检查与授权确认</h6>
+          <div class="row g-2">
+            {% for key, label in checklist_fields.items() %}
+            <div class="col-md-6">
+              <div class="form-check border rounded-3 p-2 ps-4 bg-light h-100">
+                <input class="form-check-input" type="checkbox" name="chk_{{ key }}" value="1" id="chk_{{ key }}" {% if q.audit_status != 'pending' or (key == 'analysis' and q.analysis_status == 'complete') %}checked{% endif %}>
+                <label class="form-check-label small" for="chk_{{ key }}">{{ label }}</label>
+              </div>
+            </div>
+            {% endfor %}
+          </div>
+          <div class="mb-3 mt-2"><label class="form-label small fw-semibold">审核意见（驳回必填；缺解析但通过时也须填写说明）</label><textarea class="form-control form-control-sm" name="comment" rows="2" placeholder="例如：答案已核对正确，解析稍缺已记录；或：第2空化学方程式未配平，驳回修改。"></textarea></div>
+          <input type="hidden" name="save_before_audit" value="1">
+          <div class="d-flex flex-wrap gap-2">
+            <button class="btn btn-outline-primary" type="submit" name="action" value="save">仅保存题目修改</button>
+            <button class="btn btn-success btn-lg" type="submit" name="action" value="approve">✔ 通过审核并公开</button>
+            <button class="btn btn-danger btn-lg" type="submit" name="action" value="reject" onclick="return confirm('确定驳回该题吗？驳回后不会公开进入题库。')">✘ 驳回</button>
+            <a class="btn btn-outline-secondary" href="{{ url_for('admin.audit_queue') }}">返回审核队列</a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="chem-card">
+      <div class="chem-card-header"><h6 class="mb-0 fw-bold">⚠️ 重复题候选检测（相似度 ≥65%）</h6></div>
+      <div class="chem-card-body small">
+        {% for ratio, other in dup_candidates %}
+        <div class="border rounded-3 p-2 mb-2 {% if ratio > 0.92 %}bg-danger-subtle{% else %}bg-light{% endif %}">
+          <div class="d-flex justify-content-between mb-1"><a href="{{ url_for('admin.audit_detail', qid=other.id) }}" class="fw-bold">{{ other.question_id }}</a><span class="badge {{ 'bg-danger' if ratio > 0.92 else 'bg-warning text-dark' }}">相似 {{ '%.0f'|format(ratio*100) }}%</span></div>
+          <div class="text-muted">{{ other.plain_text[:90] }}</div>
+        </div>
+        {% else %}<p class="text-muted mb-0">在最近题库中未发现高相似度重复候选。</p>{% endfor %}
+      </div>
+    </div>
+
+    <div class="chem-card">
+      <div class="chem-card-header"><h6 class="mb-0 fw-bold">AI 辅助（草稿须审核，不覆盖原答案）</h6></div>
+      <div class="chem-card-body small d-grid gap-2">
+        {% if ai_enabled %}
+          {% for t, label in [('analysis','生成解析草稿'),('knowledge','识别知识点'),('difficulty','评估难度'),('check','核查答案与解析一致性')] %}
+          <button type="submit" form="aiForm{{ loop.index }}" class="btn btn-sm btn-outline-secondary text-start">✨ {{ label }}</button>
+          {% endfor %}
+          {% for t in ['analysis','knowledge','difficulty','check'] %}
+          <form id="aiForm{{ loop.index }}" method="post" action="{{ url_for('admin.ai_generate', qid=q.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="task_type" value="{{ t }}"></form>
+          {% endfor %}
+          <a href="{{ url_for('admin.ai_records') }}" class="small">前往 AI 草稿审核列表 →</a>
+        {% else %}
+          <p class="text-muted mb-0">未配置 AI_API_KEY，可正常人工审核与导入。配置环境变量后开启。</p>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="chem-card">
+      <div class="chem-card-header"><h6 class="mb-0 fw-bold">审核历史记录</h6></div>
+      <div class="chem-card-body small">
+        {% for r in records %}
+        <div class="border-bottom pb-2 mb-2">
+          <div><span class="badge {{ 'bg-success' if r.action == 'approve' else 'bg-secondary' }}">{{ r.action }}</span> {{ r.created_at.strftime('%Y-%m-%d %H:%M') }} · {{ r.reviewer.display_name if r.reviewer else '系统' }}</div>
+          <div class="text-muted">{{ r.comment }}</div>
+        </div>
+        {% else %}<p class="text-muted mb-0">暂无审核历史。</p>{% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

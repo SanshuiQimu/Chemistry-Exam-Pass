@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% import "macros.html" as m with context %}
+{% block title %}手动组卷{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+  <div>
+    <h4 class="fw-bold mb-1">✋ 手动组卷</h4>
+    <div class="text-muted small">左侧搜索并逐题加入组卷篮；右侧支持增删、上移/下移、修改分值、实时计算总分、预览与保存。</div>
+  </div>
+  <a class="btn btn-outline-primary btn-sm" href="{{ url_for('papers.smart_paper') }}">切换智能组卷 →</a>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-7">
+    <div class="chem-card">
+      <div class="chem-card-body">
+        <form method="get" class="row g-2 align-items-center">
+          <div class="col-md-4"><input class="form-control form-control-sm" name="q" value="{{ kw }}" placeholder="关键词搜索题干"></div>
+          <div class="col-md-3"><select class="form-select form-select-sm" name="question_type"><option value="">全部题型</option>{% for t in types %}<option value="{{ t }}" {{ 'selected' if qt == t }}>{{ t }}</option>{% endfor %}</select></div>
+          <div class="col-md-2"><select class="form-select form-select-sm" name="grade"><option value="">全部年级</option>{% for g in grades %}<option value="{{ g }}" {{ 'selected' if grade == g }}>{{ g }}</option>{% endfor %}</select></div>
+          <div class="col-md-3"><select class="form-select form-select-sm" name="kp"><option value="">全部知识点</option>{% for top in top_kps %}<option value="{{ top.id }}" {{ 'selected' if kp_id == top.id }}>{{ top.name }}</option>{% endfor %}</select></div>
+          <div class="col-12 d-flex justify-content-between">
+            <button class="btn btn-sm btn-chem-primary" type="submit">搜索题库</button>
+            <span class="small text-muted">符合条件共 {{ pagination.total }} 题</span>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    {% for q in questions %}
+    <div class="chem-card mb-3">
+      <div class="chem-card-body py-3">
+        <div class="small mb-2 q-meta"><span class="font-monospace text-primary fw-bold">{{ q.question_id }}</span> <span class="badge badge-soft-blue">{{ q.question_type }}</span> <span class="badge badge-soft-gray">{{ q.grade }}</span> {{ m.diff_badge(q.difficulty) }} <span class="float-end text-muted">默认 {{ '%g'|format(q.score) }} 分</span></div>
+        <div class="q-stem">{{ q.content|safe }}</div>
+        {% if q.options %}<div class="q-options mt-2">{% for opt in q.options %}<div class="small bg-light rounded px-2 py-1"><strong>{{ opt.label }}．</strong>{{ opt.content|safe }}</div>{% endfor %}</div>{% endif %}
+        <div class="mt-2 d-flex justify-content-between align-items-center">
+          <a href="{{ url_for('questions.question_detail', qcode=q.question_id) }}" class="small">查看完整答案与解析</a>
+          <button type="button" class="btn btn-sm btn-chem-primary" data-action="basket-add" data-qid="{{ q.id }}">＋ 加入组卷</button>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+    {{ m.pager(pagination) }}
+  </div>
+
+  <div class="col-lg-5">
+    <div class="sticky-sidebar" style="max-height:none">
+      <div class="chem-card">
+        <div class="chem-card-header"><h5 class="mb-0 fw-bold">🧺 组卷篮与试卷设置</h5></div>
+        <div class="chem-card-body">
+          <div id="basket-container" class="mb-3" style="max-height:430px;overflow-y:auto">
+            {% include "papers/_basket_fragment.html" %}
+          </div>
+          <hr>
+          <form method="post" action="{{ url_for('papers.builder_save') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="editing_id" value="{{ editing_paper.id if editing_paper else '' }}">
+            {% if editing_paper %}<div class="alert alert-info small py-2">正在编辑已有试卷：{{ editing_paper.title }}（保存将覆盖原试卷结构与分值）</div>{% endif %}
+            <div class="mb-2"><label class="form-label small fw-semibold mb-1">试卷标题 *</label><input id="builder-title" class="form-control form-control-sm" name="title" value="{{ editing_paper.title if editing_paper else '高中化学测试卷' }}" required></div>
+            <div class="mb-2"><label class="form-label small fw-semibold mb-1">学校名称</label><input class="form-control form-control-sm" name="school_name" value="{{ editing_paper.school_name if editing_paper else '' }}" placeholder="印在试卷抬头"></div>
+            <div class="row g-2 mb-3">
+              <div class="col-4"><label class="form-label small mb-1">年级</label><select class="form-select form-select-sm" name="grade">{% for g in grades %}<option value="{{ g }}" {{ 'selected' if (editing_paper.grade if editing_paper else '高三') == g }}>{{ g }}</option>{% endfor %}</select></div>
+              <div class="col-4"><label class="form-label small mb-1">考试类型</label><input class="form-control form-control-sm" name="exam_type" value="{{ editing_paper.exam_type if editing_paper else '综合测试' }}"></div>
+              <div class="col-4"><label class="form-label small mb-1">时长(分)</label><input type="number" class="form-control form-control-sm" name="duration_minutes" value="{{ editing_paper.duration_minutes if editing_paper else 90 }}"></div>
+            </div>
+            <div class="d-grid gap-2">
+              <button type="submit" class="btn btn-chem-primary">💾 保存试卷{{ '（覆盖更新）' if editing_paper else '' }}</button>
+              <div class="input-group input-group-sm">
+                <select id="builder-preview-version" class="form-select"><option value="student">学生版预览</option><option value="teacher">教师版预览</option><option value="answer">答案版预览</option></select>
+                <button id="btn-builder-preview" type="button" class="btn btn-outline-primary">预览未保存试卷</button>
+              </div>
+              <div class="d-flex gap-2">
+                <a class="btn btn-outline-secondary btn-sm flex-fill" href="{{ url_for('papers.paper_builder', clear=1) }}">新建空白组卷</a>
+                <a class="btn btn-outline-secondary btn-sm flex-fill" href="{{ url_for('papers.paper_list', tab='mine') }}">载入我的试卷</a>
+              </div>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="builderPreviewModal" tabindex="-1">
+  <div class="modal-dialog modal-xl modal-dialog-scrollable">
+    <div class="modal-content"><div class="modal-header"><h5 class="modal-title">试卷预览</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body" id="builderPreviewBody"></div></div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+env/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+instance/
+*.sqlite
+*.sqlite3
+*.db
+!database/.gitkeep
+
+# Runtime files, uploads and local browser state
+uploads/*
+!uploads/.gitkeep
+logs/
+*.log
+*.sqlite-wal
+*.sqlite-shm
+
+# IDE / OS / Vercel
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+.vercel/
+.vercel.env
+
+# Private question exports / unauthorized material
+private_exports/
+private_imports/

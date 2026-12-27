@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% import "macros.html" as m with context %}
+{% block title %}{{ '编辑 ' + q.question_id if q else '手动录入新题' }}{% endblock %}
+{% block content %}
+{% include "admin/_nav.html" %}
+<div class="chem-card">
+  <div class="chem-card-header">
+    <h5 class="mb-0 fw-bold">{{ '编辑试题 ' + q.question_id if q else '手动录入新题' }}</h5>
+    <div class="d-flex gap-2 align-items-center">
+      {% if q %}<a class="btn btn-sm btn-outline-secondary" href="{{ url_for('admin.question_preview', qid=q.id) }}" target="_blank">前台预览</a>{% endif %}
+      <label class="btn btn-sm btn-outline-info mb-0">上传图片获取链接<input type="file" id="imgUploadInput" accept="image/*" class="d-none"></label>
+      <span id="imgUploadStatus" class="small text-muted"></span>
+    </div>
+  </div>
+  <div class="chem-card-body">
+    <div class="alert alert-light border small py-2">
+      <strong>图片插入方法：</strong>点击右上角“上传图片获取链接”，上传成功后会得到图片 URL，复制到剪切板后，将光标放在题干文本域中按 Ctrl+V 即可自动插入 &lt;img&gt; 标签（需自行核对链接格式）或手动粘贴标签。
+    </div>
+    <form method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {{ m.q_form_fields(q, top_kps, children_map, types, grades, difficulties, source_types) }}
+      <div class="form-check mt-3">
+        <input class="form-check-input" type="checkbox" name="allow_dup" value="1" id="allowDup">
+        <label class="form-check-label small" for="allowDup">强制另建相似变式题（不勾选时检测到完全相同题干+选项会阻止重复新建）</label>
+      </div>
+      <div class="d-flex flex-wrap gap-2 mt-4">
+        <button class="btn btn-chem-primary" type="submit" name="submit_action" value="save">{{ '保存修改' if q else '保存为待审核草稿' }}</button>
+        <button class="btn btn-success" type="submit" name="submit_action" value="approve">保存并直接审核通过公开</button>
+        <a class="btn btn-outline-secondary" href="{{ url_for('admin.question_manage') }}">返回列表</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+document.getElementById('imgUploadInput').addEventListener('change', async function (e) {
+  var f = e.target.files[0];
+  if (!f) return;
+  var st = document.getElementById('imgUploadStatus');
+  st.textContent = '上传中…';
+  var fd = new FormData(); fd.append('file', f);
+  var r = await fetch('{{ url_for("admin.upload_image_api") }}', { method: 'POST', headers: { 'X-CSRFToken': document.querySelector('meta[name="csrf-token"]').content }, body: fd });
+  var d = await r.json();
+  if (d.ok) {
+    st.innerHTML = '';
+    var ta = document.getElementById('q_content_field');
+    var tag = '<p><img src="' + d.url + '" alt="试题配图"></p>';
+    ta.value += (ta.value.endsWith('\n') ? '' : '\n') + tag;
+    st.textContent = '已上传并追加到题干末尾：' + d.url;
+    if (navigator.clipboard) navigator.clipboard.writeText(d.url).catch(function(){});
+  } else { st.textContent = '上传失败：' + (d.error || ''); }
+});
+</script>
+{% endblock %}

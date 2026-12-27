@@ -1,0 +1,10 @@
+<div class="chem-card no-print mb-4">
+  <div class="chem-card-body py-2 d-flex flex-wrap gap-2">
+    <a class="btn btn-sm {{ 'btn-primary' if request.path == '/admin/' }}" href="{{ url_for('admin.dashboard') }}">总览</a>
+    <a class="btn btn-sm {{ 'btn-primary' if request.path.startswith('/admin/audit') }}" href="{{ url_for('admin.audit_queue') }}">数据审核</a>
+    <a class="btn btn-sm {{ 'btn-primary' if request.path.startswith('/admin/questions') }}" href="{{ url_for('admin.question_manage') }}">题库管理</a>
+    <a class="btn btn-sm {{ 'btn-primary' if request.path.startswith('/admin/sources') }}" href="{{ url_for('admin.sources_manage') }}">数据源管理</a>
+    <a class="btn btn-sm {{ 'btn-primary' if request.path.startswith('/admin/codes') }}" href="{{ url_for('admin.codes_manage') }}">激活码管理</a>
+    <a class="btn btn-sm {{ 'btn-primary' if request.path.startswith('/admin/ai') }}" href="{{ url_for('admin.ai_records') }}">AI 解析审核</a>
+  </div>
+</div>

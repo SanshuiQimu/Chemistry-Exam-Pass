@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}数据审核队列{% endblock %}
+{% block content %}
+{% include "admin/_nav.html" %}
+<div class="chem-card">
+  <div class="chem-card-header">
+    <div><h5 class="mb-0 fw-bold">数据审核队列</h5><div class="small text-muted">只有审核通过（approved）的题目才进入公开题库；待审核与驳回题仅管理员可预览。</div></div>
+    <div class="btn-group btn-group-sm">
+      {% for s, label in [('pending','待审核'),('approved','已通过'),('rejected','已驳回'),('all','全部')] %}
+      <a class="btn {{ 'btn-primary' if status == s else 'btn-outline-primary' }}" href="{{ url_for('admin.audit_queue', status=s) }}">{{ label }}</a>
+      {% endfor %}
+    </div>
+  </div>
+  <div class="chem-card-body">
+    <form method="post" action="{{ url_for('admin.audit_batch') }}" id="batchForm">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="d-flex flex-wrap align-items-center gap-2 mb-3 p-3 bg-light rounded-3">
+        <span class="small fw-semibold">批量操作（已选 <span id="selCount">0</span> 题）：</span>
+        <button type="button" class="btn btn-sm btn-success" id="btnBatchApprove">批量审核通过</button>
+        <button type="submit" class="btn btn-sm btn-outline-danger" name="action" value="reject">批量驳回</button>
+        <input class="form-control form-control-sm" name="comment" placeholder="批量审核备注（可选）" style="max-width:260px">
+      </div>
+      <input type="hidden" name="batch_confirmed" value="" id="batchConfirmed">
+
+      <div class="table-responsive">
+        <table class="table table-hover align-middle small">
+          <thead class="table-light"><tr><th><input type="checkbox" id="chkAll"></th><th>题号</th><th>题干摘要</th><th>答案/解析状态</th><th>知识点</th><th>来源与授权</th><th>操作</th></tr></thead>
+          <tbody>
+            {% for q in questions %}
+            <tr>
+              <td><input type="checkbox" name="q_ids" value="{{ q.id }}" class="row-chk"></td>
+              <td class="font-monospace text-primary text-nowrap">{{ q.question_id }}<div class="badge bg-light text-dark">{{ q.audit_status }}</div></td>
+              <td style="min-width:280px"><div class="mb-1">{{ q.plain_text[:100] }}</div>{% if q.options %}<div class="text-muted">选项 {{ q.options|map(attribute='label')|join('/') }}</div>{% endif %}</td>
+              <td class="text-nowrap"><span class="badge {{ 'bg-success-subtle text-success' if q.answer_status == 'complete' else 'bg-danger-subtle text-danger' }}">{{ '有答案' if q.answer_status == 'complete' else '缺答案' }}</span><br><span class="badge {{ 'bg-success-subtle text-success' if q.analysis_status == 'complete' else 'bg-warning-subtle text-warning' }} mt-1">{{ '有解析' if q.analysis_status == 'complete' else '缺解析' }}</span></td>
+              <td>{% for kp in q.knowledge_points %}<span class="kp-chip">{{ kp.name }}</span>{% endfor %}</td>
+              <td class="small">{{ q.source_type }}<br><span class="text-muted">{{ q.authorization_status }}</span></td>
+              <td><a class="btn btn-sm btn-outline-warning text-nowrap" href="{{ url_for('admin.audit_detail', qid=q.id) }}">逐项审核</a></td>
+            </tr>
+            {% else %}<tr><td colspan="7" class="text-center text-muted py-4">该分类下没有待处理试题。</td></tr>{% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="modal fade" id="batchApproveModal" tabindex="-1">
+  <div class="modal-dialog"><div class="modal-content">
+    <div class="modal-header"><h5 class="modal-title">确认批量审核通过</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body small">
+      <p>批量通过会立即把勾选题公开进题库。请确认已对这些题完成以下检查：</p>
+      <ul><li>题干与选项完整无乱码</li><li>参考答案准确、解析合理</li><li>图片与公式正常</li><li>来源与授权情况明确、知识点匹配、无重复题</li></ul>
+      <div class="form-check"><input class="form-check-input" type="checkbox" id="batchConfirmBox"><label class="form-check-label fw-bold" for="batchConfirmBox">我已人工抽查并确认上述项目</label></div>
+    </div>
+    <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button><button type="button" class="btn btn-success" id="btnDoBatchApprove">确认批量通过</button></div>
+  </div></div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+(function(){
+  var all = document.getElementById('chkAll'), form = document.getElementById('batchForm');
+  function updateCount(){ document.getElementById('selCount').textContent = document.querySelectorAll('.row-chk:checked').length; }
+  if (all) all.addEventListener('change', function(){ document.querySelectorAll('.row-chk').forEach(function(c){c.checked=all.checked;}); updateCount(); });
+  document.querySelectorAll('.row-chk').forEach(function(c){ c.addEventListener('change', updateCount); });
+  document.getElementById('btnBatchApprove').addEventListener('click', function(){
+    if (!document.querySelectorAll('.row-chk:checked').length) { showToast('请先勾选试题', 'warning'); return; }
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('batchApproveModal')).show();
+  });
+  document.getElementById('btnDoBatchApprove').addEventListener('click', function(){
+    if (!document.getElementById('batchConfirmBox').checked) { showToast('请先勾选确认检查项', 'warning'); return; }
+    document.getElementById('batchConfirmed').value = '1';
+    var inp = document.createElement('input'); inp.type = 'hidden'; inp.name = 'action'; inp.value = 'approve';
+    form.appendChild(inp); form.submit();
+  });
+})();
+</script>
+{% endblock %}
