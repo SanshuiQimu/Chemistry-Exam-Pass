@@ -92,37 +92,55 @@ class Config:
     @staticmethod
     def ensure_runtime_secrets(app):
         """本地缺省 SECRET_KEY 时持久保存到 gitignored instance，绝不写进源码。"""
+        import tempfile
+
+        serverless = bool(app.config.get("IS_SERVERLESS"))
         instance_dir = Path(app.instance_path)
-        instance_dir.mkdir(parents=True, exist_ok=True)
-        if Config.IS_SERVERLESS and not app.config.get("SECRET_KEY"):
-            # Serverless 无持久 instance 目录时仍可启动，但 README 要求必须配置 SECRET_KEY
+        try:
+            instance_dir.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            pass  # Serverless 只读代码目录
+
+        if serverless and not app.config.get("SECRET_KEY"):
             app.config["SECRET_KEY"] = secrets.token_hex(32)
             app.logger.warning("未设置 SECRET_KEY：已使用临时密钥，重启后登录状态失效，请在云端环境变量中配置。")
         elif not app.config.get("SECRET_KEY"):
             key_file = instance_dir / "secret_key"
-            if key_file.exists():
-                app.config["SECRET_KEY"] = key_file.read_text(encoding="utf-8").strip()
-            else:
-                key = secrets.token_hex(32)
-                key_file.write_text(key, encoding="utf-8")
-                try:
-                    key_file.chmod(0o600)
-                except OSError:
-                    pass
-                app.config["SECRET_KEY"] = key
+            try:
+                if key_file.exists():
+                    app.config["SECRET_KEY"] = key_file.read_text(encoding="utf-8").strip()
+                else:
+                    key = secrets.token_hex(32)
+                    key_file.write_text(key, encoding="utf-8")
+                    try:
+                        key_file.chmod(0o600)
+                    except OSError:
+                        pass
+                    app.config["SECRET_KEY"] = key
+            except OSError:
+                app.config["SECRET_KEY"] = secrets.token_hex(32)
 
         upload_dir = app.config.get("UPLOAD_DIR")
         if not upload_dir:
-            if app.config.get("IS_SERVERLESS") and not app.config.get("SQLALCHEMY_DATABASE_URI"):
-                upload_dir = "/tmp/chemistry_uploads"
+            if serverless:
+                upload_dir = str(Path(tempfile.gettempdir()) / "chemistry_uploads")
             else:
                 upload_dir = str(BASE_DIR / "uploads")
+        try:
+            Path(upload_dir).mkdir(parents=True, exist_ok=True)
+        except OSError:
+            upload_dir = tempfile.mkdtemp(prefix="chemistry_uploads_")
         app.config["UPLOAD_DIR"] = upload_dir
-        Path(upload_dir).mkdir(parents=True, exist_ok=True)
 
         if not app.config.get("SQLALCHEMY_DATABASE_URI"):
-            db_dir = "/tmp/chemistry_data" if app.config.get("IS_SERVERLESS") else str(instance_dir)
-            Path(db_dir).mkdir(parents=True, exist_ok=True)
+            if serverless:
+                db_dir = str(Path(tempfile.gettempdir()) / "chemistry_data")
+            else:
+                db_dir = str(instance_dir)
+            try:
+                Path(db_dir).mkdir(parents=True, exist_ok=True)
+            except OSError:
+                db_dir = tempfile.mkdtemp(prefix="chemistry_data_")
             app.config["SQLALCHEMY_DATABASE_URI"] = "sqlite:///" + str(Path(db_dir) / "chemistry.db")
 
         uri = app.config["SQLALCHEMY_DATABASE_URI"]

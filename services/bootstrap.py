@@ -34,25 +34,26 @@ def run_migrations(app):
         inspector = inspect(db.engine)
         tables = set(inspector.get_table_names())
         migrations_dir = Path(app.root_path) / "migrations"
+        mdir = str(migrations_dir)
         has_versions = migrations_dir.joinpath("env.py").exists() and any(migrations_dir.joinpath("versions").glob("*.py"))
         if not tables:
             if has_versions:
-                upgrade()
+                upgrade(directory=mdir)
             else:
                 db.create_all()
                 try:
-                    stamp()
+                    stamp(directory=mdir)
                 except Exception as exc:
                     app.logger.warning("stamp 跳过: %s", exc)
         else:
             if "alembic_version" not in tables:
                 db.create_all()
                 try:
-                    stamp()
+                    stamp(directory=mdir)
                 except Exception as exc:
                     app.logger.warning("stamp 跳过: %s", exc)
             else:
-                upgrade()
+                upgrade(directory=mdir)
 
 
 def seed_all(app):

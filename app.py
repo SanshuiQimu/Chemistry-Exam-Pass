@@ -69,7 +69,11 @@ def create_app(test_config: dict | None = None) -> Flask:
     if test_config:
         app.config.update(test_config)
 
-    Path(app.instance_path).mkdir(parents=True, exist_ok=True)
+    try:
+        Path(app.instance_path).mkdir(parents=True, exist_ok=True)
+    except OSError:
+        # Vercel 等 Serverless 平台代码目录 /var/task 只读，无法创建 instance 目录属正常情况
+        pass
     Config.ensure_runtime_secrets(app)
 
     if app.config.get("IS_SERVERLESS") or os.getenv("RENDER") or os.getenv("VERCEL"):
@@ -103,15 +107,32 @@ def create_app(test_config: dict | None = None) -> Flask:
     app.register_blueprint(admin_bp)
 
     # 导入后迁移幂等升级、种子初始化、上次中断任务恢复
-    with app.app_context():
-        from services.bootstrap import run_migrations, seed_all
-        from services.import_service import recover_interrupted_tasks
+    def _init_database_once():
+        if app.config.get("_DB_INIT_DONE"):
+            return
+        try:
+            with app.app_context():
+                from services.bootstrap import run_migrations, seed_all
+                from services.import_service import recover_interrupted_tasks
 
-        if app.config.get("AUTO_MIGRATE", True):
-            run_migrations(app)
-            recover_interrupted_tasks()
-        if app.config.get("AUTO_SEED", True):
-            seed_all(app)
+                if app.config.get("AUTO_MIGRATE", True):
+                    run_migrations(app)
+                    recover_interrupted_tasks()
+                if app.config.get("AUTO_SEED", True):
+                    seed_all(app)
+            app.config["_DB_INIT_DONE"] = True
+        except Exception as exc:
+            from extensions import db as _db
+
+            _db.session.rollback()
+            app.logger.warning("数据库初始化/迁移暂未就绪（并发冷启动或环境原因，将在下次请求重试）：%s", exc)
+
+    _init_database_once()
+
+    @app.before_request
+    def ensure_database_ready():
+        if not app.config.get("_DB_INIT_DONE") and not app.config.get("TESTING"):
+            _init_database_once()
 
     @app.before_request
     def device_access_gate():
